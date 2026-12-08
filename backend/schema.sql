@@ -1,0 +1,71 @@
+-- UPI Financial Tracker: PostgreSQL schema
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS users (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         TEXT NOT NULL UNIQUE,
+  name          TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Refresh tokens are stored hashed so they can be revoked / rotated.
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash  TEXT NOT NULL UNIQUE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  revoked_at  TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One row per user per calendar month. Running totals live here so the
+-- dashboard is a single-row read and every ingest updates them atomically.
+CREATE TABLE IF NOT EXISTS monthly_configs (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  month_year             CHAR(7) NOT NULL CHECK (month_year ~ '^\d{4}-(0[1-9]|1[0-2])$'),
+  starting_balance       NUMERIC(14,2) NOT NULL,
+  weekly_margin_amount   NUMERIC(14,2) NOT NULL CHECK (weekly_margin_amount >= 0),
+  net_account_balance    NUMERIC(14,2) NOT NULL,
+  total_expenses         NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_credited         NUMERIC(14,2) NOT NULL DEFAULT 0,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, month_year)
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  month_year       CHAR(7) NOT NULL,
+  amount           NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  transaction_type TEXT NOT NULL CHECK (transaction_type IN ('CREDITED','DEBITED')),
+  description      TEXT NOT NULL,
+  category         TEXT NOT NULL DEFAULT 'Other',
+  txn_date         DATE NOT NULL,
+  txn_time         TIME NOT NULL,
+  txn_at           TIMESTAMPTZ NOT NULL,
+  source_app       TEXT NOT NULL,
+  raw_title        TEXT,
+  raw_body         TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_txn_user_date  ON transactions (user_id, txn_at DESC);
+CREATE INDEX IF NOT EXISTS idx_txn_user_dedup ON transactions (user_id, transaction_type, amount, txn_at);
+CREATE INDEX IF NOT EXISTS idx_txn_user_month ON transactions (user_id, month_year);
+
+-- Revocable device webhook keys. Only a SHA-256 hash is stored; the raw key
+-- is shown once at creation time.
+CREATE TABLE IF NOT EXISTS device_keys (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label        TEXT NOT NULL,
+  key_prefix   TEXT NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  last_used_at TIMESTAMPTZ,
+  revoked_at   TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_device_keys_user ON device_keys (user_id);

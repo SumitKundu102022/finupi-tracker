@@ -1,0 +1,36 @@
+# Environment files (keep .env.example templates tracked)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Node & Frontend build artifacts
+node_modules/
+dist/
+frontend/dist/
+*.tsbuildinfo
+coverage/
+*.log
+npm-debug.log*
+
+# Android / Gradle / Signing keys
+android/.gradle/
+android/local.properties
+android/**/build/
+android/captures/
+android/**/release/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

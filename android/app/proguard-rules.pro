@@ -1,0 +1,2 @@
+-keep class com.findos.forwarder.** { *; }
+-dontwarn com.google.zxing.**
