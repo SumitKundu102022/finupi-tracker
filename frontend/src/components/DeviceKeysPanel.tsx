@@ -126,9 +126,9 @@ export default function DeviceKeysPanel({ onKeysChanged }: { onKeysChanged?: (ke
         </div>
       )}
 
-      {/* <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500">
         Ingest endpoint: <code className="break-all">{endpoint}</code>
-      </p> */}
+      </p>
 
       <ul className="divide-y divide-slate-100 text-sm">
         {keys.map((k) => (
