@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import { API_ORIGIN, api, post } from '../lib/api';
+import { API_ORIGIN, api, del, post } from '../lib/api';
 import type { DeviceKey } from '../lib/types';
 
 export default function DeviceKeysPanel() {
@@ -46,8 +46,20 @@ export default function DeviceKeysPanel() {
 
   async function revoke(id: string) {
     if (!confirm('Revoke this key? The phone using it will stop syncing.')) return;
-    await api(`/device-keys/${id}`, { method: 'DELETE' });
-    load();
+    setError(null);
+    try {
+      await post(`/device-keys/${id}/revoke`);
+      load();
+    } catch (err) { setError((err as Error).message); }
+  }
+
+  async function remove(id: string) {
+    if (!confirm('Delete this revoked key from the list?')) return;
+    setError(null);
+    try {
+      await del(`/device-keys/${id}`);
+      load();
+    } catch (err) { setError((err as Error).message); }
   }
 
   async function copyKey(val: string) {
@@ -125,10 +137,14 @@ export default function DeviceKeysPanel() {
                 {k.revoked_at ? 'Revoked' : k.last_used_at ? `Last used ${new Date(k.last_used_at).toLocaleString()}` : 'Never used'}
               </p>
             </div>
-            {!k.revoked_at && <button className="btn-ghost text-red-600" onClick={() => revoke(k.id)}>Revoke</button>}
+            {k.revoked_at ? (
+              <button type="button" className="btn-ghost text-red-600" onClick={() => remove(k.id)}>Delete</button>
+            ) : (
+              <button type="button" className="btn-ghost text-red-600" onClick={() => revoke(k.id)}>Revoke</button>
+            )}
           </li>
         ))}
-        {keys.length === 0 && <li className="py-2 text-slate-400">No keys yet.</li>}
+        {keys.length === 0 && <li className="py-2 text-slate-400">No key has been created yet.</li>}
       </ul>
     </div>
   );

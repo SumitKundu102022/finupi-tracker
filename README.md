@@ -102,6 +102,6 @@ PATCH  /api/transactions/:id          Edit category, description, or type
 DELETE /api/transactions/:id          Delete entry & rebuild monthly totals
 GET    /api/transactions/ping         Verify server + device key (FinDos Test connection)
 POST   /api/transactions/ingest-notification   { app_package, title, body, received_at }
-GET/POST/DELETE /api/device-keys
+GET/POST/DELETE /api/device-keys  (+ POST /api/device-keys/:id/revoke)
 POST   /api/dev/parse                 (only when ENABLE_DEV_SIMULATOR=true)
 ```

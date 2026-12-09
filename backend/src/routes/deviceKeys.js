@@ -26,12 +26,25 @@ router.post('/', asyncHandler(async (req, res) => {
   res.status(201).json({ key: { ...rows[0], secret: key } });
 }));
 
-router.delete('/:id', asyncHandler(async (req, res) => {
+const idParam = z.string().uuid();
+
+router.post('/:id/revoke', asyncHandler(async (req, res) => {
+  const id = idParam.parse(req.params.id);
   const { rowCount } = await pool.query(
     'UPDATE device_keys SET revoked_at = now() WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL',
-    [req.params.id, req.user.id]
+    [id, req.user.id]
   );
-  if (!rowCount) throw new HttpError(404, 'Key not found', 'NOT_FOUND');
+  if (!rowCount) throw new HttpError(404, 'Key not found or already revoked', 'NOT_FOUND');
+  res.status(204).end();
+}));
+
+router.delete('/:id', asyncHandler(async (req, res) => {
+  const id = idParam.parse(req.params.id);
+  const { rowCount } = await pool.query(
+    'DELETE FROM device_keys WHERE id=$1 AND user_id=$2 AND revoked_at IS NOT NULL',
+    [id, req.user.id]
+  );
+  if (!rowCount) throw new HttpError(404, 'Revoked key not found', 'NOT_FOUND');
   res.status(204).end();
 }));
 
