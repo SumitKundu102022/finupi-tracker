@@ -21,9 +21,14 @@ app.use('/api/transactions', rateLimit({ windowMs: 60 * 1000, limit: 120, standa
 app.use('/api/config', requireAuth, require('./routes/config'));
 app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));
 app.use('/api/device-keys', requireAuth, require('./routes/deviceKeys'));
-if (config.enableDevSimulator) app.use('/api/dev', requireAuth, require('./routes/dev'));
+app.use('/api/feedback', requireAuth, require('./routes/feedback'));
+app.use('/api/dev', requireAuth, require('./routes/dev'));
 
-app.get('/api/meta', (_req, res) => res.json({ dev_simulator: config.enableDevSimulator, timezone: config.timezone }));
+app.get('/api/meta', (_req, res) => res.json({
+  dev_simulator: config.enableDevSimulator || Boolean(config.superAdminPin),
+  requires_pin: Boolean(config.superAdminPin),
+  timezone: config.timezone,
+}));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 

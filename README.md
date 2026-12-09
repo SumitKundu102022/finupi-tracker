@@ -73,6 +73,7 @@ npm run dev                                # http://localhost:5173 (proxies /api
      - `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET` (two unique 48-byte random hex strings)
      - `CORS_ORIGIN=https://your-app.vercel.app`
      - `ENABLE_DEV_SIMULATOR=false`
+     - `SUPER_ADMIN_PIN=<your-secret-pin>` *(optional: protects Developer Mode in the Profile menu)*
      - `COOKIE_SAME_SITE=lax` (when using the Vercel `/api` rewrite below)
    - Run `npm run migrate` once in the Render shell (or via a release/deploy step).
 2. **Vercel (Frontend):**
@@ -95,13 +96,16 @@ npm run dev                                # http://localhost:5173 (proxies /api
 
 ```
 POST   /api/auth/signup | signin | refresh | logout
-GET    /api/dashboard                 KPIs, weekly margin, chart data
+PATCH  /api/auth/me                   Update name, email, or password
+GET    /api/dashboard?month=YYYY-MM   KPIs, weekly margin, chart data, available months
 GET    /api/config/current            POST /api/config   (create/update a month)
-GET    /api/transactions?from&to&category&type&q&page&limit
+GET    /api/transactions?month&from&to&category&type&q&page&limit
 PATCH  /api/transactions/:id          Edit category, description, or type
 DELETE /api/transactions/:id          Delete entry & rebuild monthly totals
 GET    /api/transactions/ping         Verify server + device key (FinDos Test connection)
 POST   /api/transactions/ingest-notification   { app_package, title, body, received_at }
 GET/POST/DELETE /api/device-keys  (+ POST /api/device-keys/:id/revoke)
-POST   /api/dev/parse                 (only when ENABLE_DEV_SIMULATOR=true)
+POST   /api/feedback                  Submit user feedback
+POST   /api/dev/verify-pin            Unlock Super Admin Developer Mode
+POST   /api/dev/parse                 Dry-run notification parser (PIN / dev mode)
 ```

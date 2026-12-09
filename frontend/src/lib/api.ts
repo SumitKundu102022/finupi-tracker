@@ -55,8 +55,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const post = <T,>(path: string, data?: unknown) =>
-  api<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
+export const post = <T,>(path: string, data?: unknown, init: RequestInit = {}) =>
+  api<T>(path, { ...init, method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
 
 export const patch = <T,>(path: string, data: unknown) =>
   api<T>(path, { method: 'PATCH', body: JSON.stringify(data) });

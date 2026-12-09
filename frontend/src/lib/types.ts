@@ -7,7 +7,9 @@ export interface Weekly {
 }
 export interface Dashboard {
   month_year: string;
+  available_months?: string[];
   needs_setup: boolean;
+  uncategorized_count?: number;
   kpis?: { net_account_balance: number; total_expenses: number; total_credited: number; weekly: Weekly };
   config?: { starting_balance: number; weekly_margin_amount: number };
   category_breakdown?: { category: string; total: number }[];
@@ -20,4 +22,9 @@ export interface Txn {
 export interface TxnPage { transactions: Txn[]; page: number; limit: number; total: number }
 export interface DeviceKey {
   id: string; label: string; key_prefix: string; last_used_at: string | null; revoked_at: string | null; created_at: string;
+}
+export interface MetaInfo {
+  dev_simulator: boolean;
+  requires_pin: boolean;
+  timezone: string;
 }

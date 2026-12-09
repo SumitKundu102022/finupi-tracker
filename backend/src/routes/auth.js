@@ -6,6 +6,7 @@ const pool = require('../db');
 const config = require('../config');
 const { HttpError, asyncHandler } = require('../lib/http');
 const { signAccess, issueRefresh, rotateRefresh, revokeRefresh } = require('../auth/tokens');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 const COOKIE = 'refresh_token';
@@ -73,6 +74,50 @@ router.post('/logout', asyncHandler(async (req, res) => {
   await revokeRefresh(readCookie(req));
   writeCookie(res, '', 0);
   res.status(204).end();
+}));
+
+const updateProfileBody = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80).optional(),
+  email: z.string().trim().toLowerCase().email().max(254).optional(),
+  currentPassword: z.string().min(1).max(128).optional(),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(128).optional(),
+}).refine((v) => v.name !== undefined || v.email !== undefined || v.newPassword !== undefined, {
+  message: 'No account changes provided',
+}).refine((v) => !v.newPassword || Boolean(v.currentPassword), {
+  message: 'Current password is required to set a new password',
+  path: ['currentPassword'],
+});
+
+router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
+  const input = updateProfileBody.parse(req.body);
+  const { rows } = await pool.query(
+    'SELECT id, email, name, password_hash FROM users WHERE id=$1',
+    [req.user.id]
+  );
+  const current = rows[0];
+  if (!current) throw new HttpError(404, 'User not found', 'NOT_FOUND');
+
+  let nextHash = current.password_hash;
+  if (input.newPassword) {
+    const ok = await bcrypt.compare(input.currentPassword, current.password_hash);
+    if (!ok) throw new HttpError(401, 'Current password is incorrect', 'BAD_PASSWORD');
+    nextHash = await bcrypt.hash(input.newPassword, 12);
+  }
+
+  const nextName = input.name ?? current.name;
+  const nextEmail = input.email ?? current.email;
+
+  try {
+    const upd = await pool.query(
+      'UPDATE users SET name=$1, email=$2, password_hash=$3 WHERE id=$4 RETURNING id, email, name',
+      [nextName, nextEmail, nextHash, req.user.id]
+    );
+    const updatedUser = upd.rows[0];
+    res.json({ accessToken: signAccess(updatedUser), user: updatedUser });
+  } catch (e) {
+    if (e.code === '23505') throw new HttpError(409, 'An account with this email already exists', 'EMAIL_TAKEN');
+    throw e;
+  }
 }));
 
 module.exports = router;

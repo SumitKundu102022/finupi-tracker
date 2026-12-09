@@ -31,6 +31,7 @@ router.get('/ping', requireIngestAuth, (req, res) => {
 });
 
 const listQuery = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   category: z.string().max(40).optional(),
@@ -46,6 +47,7 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
   const where = ['user_id = $1'];
   const params = [req.user.id];
   const add = (sql, v) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
+  if (f.month) add('month_year = ?', f.month);
   if (f.from) add('txn_date >= ?::date', f.from);
   if (f.to) add('txn_date <= ?::date', f.to);
   if (f.category) add('category = ?', f.category);

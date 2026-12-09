@@ -2,93 +2,232 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { monthLabel } from '../lib/format';
-import type { Dashboard } from '../lib/types';
+import type { Dashboard, DeviceKey, MetaInfo } from '../lib/types';
+import Navbar from '../components/Navbar';
 import KpiCards from '../components/KpiCards';
 import Charts from '../components/Charts';
 import TransactionsTable from '../components/TransactionsTable';
 import MonthlySetupModal from '../components/MonthlySetupModal';
 import DeviceKeysPanel from '../components/DeviceKeysPanel';
 import SimulatorPanel from '../components/SimulatorPanel';
+import AccountModal from '../components/AccountModal';
+import SettingsModal from '../components/SettingsModal';
+import HelpModal from '../components/HelpModal';
+import FeedbackModal from '../components/FeedbackModal';
+import SuperAdminPinModal from '../components/SuperAdminPinModal';
 
 const POLL_MS = 10_000;
+const DEV_TOKEN_KEY = 'findos_dev_token';
+const DEV_VISIBLE_KEY = 'findos_dev_visible';
 
 export default function DashboardPage() {
   const { user, signOut } = useAuth();
   const [data, setData] = useState<Dashboard | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>('');
+  const [deviceKeys, setDeviceKeys] = useState<DeviceKey[]>([]);
+  const [meta, setMeta] = useState<MetaInfo>({ dev_simulator: false, requires_pin: true, timezone: 'Asia/Kolkata' });
   const [tick, setTick] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [devMode, setDevMode] = useState(() => localStorage.getItem('upi_dev') === '1');
-  const [devAvailable, setDevAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Settings & Developer Mode state
+  const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('findos_auto_refresh') !== '0');
+  const [scopeToMonth, setScopeToMonth] = useState(() => localStorage.getItem('findos_scope_month') !== '0');
+  const [devToken, setDevToken] = useState<string | null>(() => sessionStorage.getItem(DEV_TOKEN_KEY));
+  const [devVisible, setDevVisible] = useState(() => localStorage.getItem(DEV_VISIBLE_KEY) === '1');
+
+  // Modals
+  const [editingMonth, setEditingMonth] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [showPinModal, setShowPinModal] = useState(false);
+
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const devUnlocked = Boolean(devToken);
 
   useEffect(() => {
-    api<{ dev_simulator: boolean }>('/meta').then((m) => setDevAvailable(m.dev_simulator)).catch(() => {});
+    api<MetaInfo>('/meta').then(setMeta).catch(() => {});
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    api<Dashboard>('/dashboard')
-      .then((d) => { if (!cancelled) { setData(d); setError(null); } })
+    const q = selectedMonth ? `?month=${encodeURIComponent(selectedMonth)}` : '';
+    api<Dashboard>(`/dashboard${q}`)
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        if (!selectedMonth) setSelectedMonth(d.month_year);
+        setError(null);
+      })
       .catch((e: Error) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
-  }, [tick]);
+  }, [tick, selectedMonth]);
 
-  // Near-real-time: re-poll while the tab is visible so phone notifications show up on their own.
+  // Near-real-time: re-poll while tab is visible & auto-refresh is enabled.
   useEffect(() => {
+    if (!autoRefresh) return;
     const id = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, POLL_MS);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [refresh, autoRefresh]);
 
-  const toggleDev = () => {
-    const next = !devMode;
-    setDevMode(next);
-    localStorage.setItem('upi_dev', next ? '1' : '0');
+  const handleToggleAutoRefresh = (next: boolean) => {
+    setAutoRefresh(next);
+    localStorage.setItem('findos_auto_refresh', next ? '1' : '0');
   };
 
+  const handleToggleScopeToMonth = (next: boolean) => {
+    setScopeToMonth(next);
+    localStorage.setItem('findos_scope_month', next ? '1' : '0');
+  };
+
+  const handleToggleDeveloperMode = () => {
+    if (!devUnlocked) {
+      setShowPinModal(true);
+      return;
+    }
+    const next = !devVisible;
+    setDevVisible(next);
+    localStorage.setItem(DEV_VISIBLE_KEY, next ? '1' : '0');
+  };
+
+  const handlePinUnlocked = (token: string) => {
+    setDevToken(token);
+    sessionStorage.setItem(DEV_TOKEN_KEY, token);
+    setDevVisible(true);
+    localStorage.setItem(DEV_VISIBLE_KEY, '1');
+    setShowPinModal(false);
+  };
+
+  const handleLockDeveloperMode = () => {
+    setDevToken(null);
+    sessionStorage.removeItem(DEV_TOKEN_KEY);
+    setDevVisible(false);
+    localStorage.setItem(DEV_VISIBLE_KEY, '0');
+  };
+
+  const handleSignOut = async () => {
+    handleLockDeveloperMode();
+    await signOut();
+  };
+
+  const activeMonth = selectedMonth || data?.month_year || '';
+
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Hi, {user?.name}</h1>
-          <p className="text-sm text-slate-500">{data ? monthLabel(data.month_year) : ' '}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {data && !data.needs_setup && <button className="btn-ghost" onClick={() => setEditing(true)}>Edit month setup</button>}
-          {devAvailable && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={devMode} onChange={toggleDev} /> Developer mode
-            </label>
-          )}
-          <button className="btn-ghost" onClick={signOut}>Sign out</button>
-        </div>
-      </header>
-
-      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-
-      {data && !data.needs_setup && data.kpis && (
-        <>
-          <KpiCards kpis={data.kpis} />
-          <Charts data={data} />
-        </>
+    <div className="min-h-screen bg-slate-50">
+      {user && (
+        <Navbar
+          user={user}
+          selectedMonth={activeMonth}
+          availableMonths={data?.available_months ?? (activeMonth ? [activeMonth] : [])}
+          onSelectMonth={(m) => setSelectedMonth(m)}
+          dashboard={data}
+          deviceKeys={deviceKeys}
+          syncError={error}
+          devUnlocked={devUnlocked}
+          devVisible={devVisible}
+          onOverviewClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onOpenAccount={() => setShowAccount(true)}
+          onOpenMonthSetup={() => setEditingMonth(true)}
+          onOpenSettings={() => setShowSettings(true)}
+          onOpenHelp={() => setShowHelp(true)}
+          onOpenFeedback={() => setShowFeedback(true)}
+          onToggleDeveloperMode={handleToggleDeveloperMode}
+          onLockDeveloperMode={handleLockDeveloperMode}
+          onSignOut={handleSignOut}
+        />
       )}
 
-      <TransactionsTable refreshKey={tick} onChanged={refresh} />
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900">Hi, {user?.name}</h1>
+            <p className="text-sm text-slate-500">
+              {activeMonth ? `${monthLabel(activeMonth)} overview` : 'Loading overview…'}
+            </p>
+          </div>
+          {data && !data.needs_setup && (
+            <button type="button" className="btn-ghost text-xs" onClick={() => setEditingMonth(true)}>
+              Edit month setup
+            </button>
+          )}
+        </div>
 
-      <div className={`grid gap-4 ${devAvailable && devMode ? 'lg:grid-cols-2' : ''}`}>
-        <DeviceKeysPanel />
-        {devAvailable && devMode && <SimulatorPanel onIngested={refresh} />}
-      </div>
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-      {data?.needs_setup && <MonthlySetupModal monthYear={data.month_year} onSaved={refresh} />}
-      {editing && data && !data.needs_setup && (
+        {data?.needs_setup && (
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-indigo-200 bg-indigo-50/60">
+            <div>
+              <h2 className="font-semibold text-slate-900">Set up {monthLabel(data.month_year)}</h2>
+              <p className="text-sm text-slate-600">
+                Add your opening balance and weekly spending margin to view KPIs and charts for this month.
+              </p>
+            </div>
+            <button type="button" className="btn-primary" onClick={() => setEditingMonth(true)}>
+              Set up month
+            </button>
+          </div>
+        )}
+
+        {data && !data.needs_setup && data.kpis && (
+          <section id="kpi-section" className="space-y-5">
+            <KpiCards kpis={data.kpis} />
+            <Charts data={data} />
+          </section>
+        )}
+
+        <section id="transactions-section">
+          <TransactionsTable
+            refreshKey={tick}
+            monthFilter={scopeToMonth && activeMonth ? activeMonth : undefined}
+            onChanged={refresh}
+          />
+        </section>
+
+        <section id="phone-sync-section" className={`grid gap-4 ${devUnlocked && devVisible ? 'lg:grid-cols-2' : ''}`}>
+          <DeviceKeysPanel
+            onKeysChanged={setDeviceKeys}
+             />
+          {devUnlocked && devVisible && (
+            <SimulatorPanel
+              devToken={devToken}
+              onIngested={refresh}
+              onAuthExpired={handleLockDeveloperMode}
+            />
+          )}
+        </section>
+      </main>
+
+      {data?.needs_setup && activeMonth === (data.available_months?.[0] ?? activeMonth) && !editingMonth && (
+        <MonthlySetupModal monthYear={data.month_year} onSaved={refresh} />
+      )}
+      {editingMonth && data && (
         <MonthlySetupModal
           monthYear={data.month_year}
-          initial={data.config}
+          initial={data.needs_setup ? undefined : data.config}
           dismissible
-          onClose={() => setEditing(false)}
-          onSaved={() => { setEditing(false); refresh(); }}
+          onClose={() => setEditingMonth(false)}
+          onSaved={() => { setEditingMonth(false); refresh(); }}
+        />
+      )}
+      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
+      {showSettings && (
+        <SettingsModal
+          autoRefresh={autoRefresh}
+          onToggleAutoRefresh={handleToggleAutoRefresh}
+          scopeToMonth={scopeToMonth}
+          onToggleScopeToMonth={handleToggleScopeToMonth}
+          selectedMonth={activeMonth}
+          timezone={meta.timezone}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+      {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
+      {showPinModal && (
+        <SuperAdminPinModal
+          onUnlocked={handlePinUnlocked}
+          onClose={() => setShowPinModal(false)}
         />
       )}
     </div>

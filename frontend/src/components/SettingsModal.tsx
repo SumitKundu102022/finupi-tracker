@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { api } from '../lib/api';
+import type { TxnPage } from '../lib/types';
+
+interface Props {
+  autoRefresh: boolean;
+  onToggleAutoRefresh: (v: boolean) => void;
+  scopeToMonth: boolean;
+  onToggleScopeToMonth: (v: boolean) => void;
+  selectedMonth: string;
+  timezone: string;
+  onClose: () => void;
+}
+
+export default function SettingsModal({
+  autoRefresh,
+  onToggleAutoRefresh,
+  scopeToMonth,
+  onToggleScopeToMonth,
+  selectedMonth,
+  timezone,
+  onClose,
+}: Props) {
+  const [exporting, setExporting] = useState(false);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const apkUrl = (import.meta.env.VITE_ANDROID_APK_URL || '').trim();
+
+  async function exportCsv() {
+    setExporting(true);
+    setExportMsg(null);
+    try {
+      const q = scopeToMonth ? `?month=${encodeURIComponent(selectedMonth)}&limit=200` : '?limit=200';
+      const data = await api<TxnPage>(`/transactions${q}`);
+      const headers = ['Date', 'Time', 'Description', 'Category', 'Type', 'Amount', 'Source'];
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        headers.join(','),
+        ...data.transactions.map((t) =>
+          [t.date, t.time, t.description, t.category, t.transaction_type, t.amount.toFixed(2), t.source_app]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `findos-transactions-${scopeToMonth ? selectedMonth : 'recent'}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportMsg(`Exported ${data.transactions.length} transactions.`);
+    } catch (e) {
+      setExportMsg((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 px-4" role="dialog" aria-modal="true" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="card w-full max-w-md space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Settings</h2>
+            <p className="text-sm text-slate-500">Dashboard sync behavior, filters, and data export.</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Close">✕</button>
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Live auto-refresh (10s)</p>
+            <p className="text-xs text-slate-500">Automatically fetch new phone payments while this tab is open.</p>
+          </div>
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-indigo-600"
+            checked={autoRefresh}
+            onChange={(e) => onToggleAutoRefresh(e.target.checked)}
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Filter table by selected month</p>
+            <p className="text-xs text-slate-500">Keep the transaction table aligned with the top Month Switcher.</p>
+          </div>
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-indigo-600"
+            checked={scopeToMonth}
+            onChange={(e) => onToggleScopeToMonth(e.target.checked)}
+          />
+        </label>
+
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Server timezone</p>
+            <p className="text-xs text-slate-500">Used for day, week, and month boundaries.</p>
+          </div>
+          <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700">{timezone}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <button type="button" onClick={exportCsv} disabled={exporting} className="btn-ghost text-xs">
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          {apkUrl && (
+            <a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-indigo-600">
+              Download FinDos APK
+            </a>
+          )}
+          <button type="button" onClick={onClose} className="btn-primary text-xs">Done</button>
+        </div>
+        {exportMsg && <p className="text-xs text-slate-600">{exportMsg}</p>}
+      </div>
+    </div>
+  );
+}

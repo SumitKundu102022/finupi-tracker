@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { API_ORIGIN, api, del, post } from '../lib/api';
 import type { DeviceKey } from '../lib/types';
 
-export default function DeviceKeysPanel() {
+export default function DeviceKeysPanel({ onKeysChanged }: { onKeysChanged?: (keys: DeviceKey[]) => void }) {
   const [keys, setKeys] = useState<DeviceKey[]>([]);
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
@@ -19,8 +19,10 @@ export default function DeviceKeysPanel() {
     : null;
 
   const load = useCallback(() => {
-    api<{ keys: DeviceKey[] }>('/device-keys').then((d) => setKeys(d.keys)).catch((e: Error) => setError(e.message));
-  }, []);
+    api<{ keys: DeviceKey[] }>('/device-keys')
+      .then((d) => { setKeys(d.keys); onKeysChanged?.(d.keys); })
+      .catch((e: Error) => setError(e.message));
+  }, [onKeysChanged]);
   useEffect(load, [load]);
 
   useEffect(() => {
@@ -124,9 +126,9 @@ export default function DeviceKeysPanel() {
         </div>
       )}
 
-      <p className="text-xs text-slate-500">
+      {/* <p className="text-xs text-slate-500">
         Ingest endpoint: <code className="break-all">{endpoint}</code>
-      </p>
+      </p> */}
 
       <ul className="divide-y divide-slate-100 text-sm">
         {keys.map((k) => (

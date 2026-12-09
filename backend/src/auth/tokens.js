@@ -11,6 +11,15 @@ const signAccess = (user) =>
 
 const verifyAccess = (token) => jwt.verify(token, config.jwtAccessSecret);
 
+const signDevToken = (userId) =>
+  jwt.sign({ sub: userId, scope: 'dev' }, config.jwtAccessSecret, { expiresIn: '2h' });
+
+function verifyDevToken(token) {
+  const payload = jwt.verify(token, config.jwtAccessSecret);
+  if (payload.scope !== 'dev') throw new Error('Invalid dev token scope');
+  return payload;
+}
+
 async function issueRefresh(user, db = pool) {
   const jti = crypto.randomUUID();
   const token = jwt.sign({ sub: user.id, jti }, config.jwtRefreshSecret, { expiresIn: `${config.refreshTtlDays}d` });
@@ -49,4 +58,4 @@ async function revokeRefresh(token) {
 const DEVICE_KEY_PREFIX = 'upik_';
 const generateDeviceKey = () => DEVICE_KEY_PREFIX + crypto.randomBytes(32).toString('base64url');
 
-module.exports = { sha256, signAccess, verifyAccess, issueRefresh, rotateRefresh, revokeRefresh, generateDeviceKey, DEVICE_KEY_PREFIX };
+module.exports = { sha256, signAccess, verifyAccess, signDevToken, verifyDevToken, issueRefresh, rotateRefresh, revokeRefresh, generateDeviceKey, DEVICE_KEY_PREFIX };

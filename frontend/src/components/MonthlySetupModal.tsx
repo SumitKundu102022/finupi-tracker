@@ -21,7 +21,11 @@ export default function MonthlySetupModal({ monthYear, initial, dismissible, onC
     setError(null);
     setBusy(true);
     try {
-      await post('/config', { starting_balance: Number(balance), weekly_margin_amount: Number(margin) });
+      await post('/config', {
+        month_year: monthYear,
+        starting_balance: Number(balance),
+        weekly_margin_amount: Number(margin),
+      });
       onSaved();
     } catch (err) {
       setError((err as ApiError).details?.join(', ') || (err as Error).message);

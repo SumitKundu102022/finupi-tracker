@@ -19,7 +19,13 @@ const APPS = [
   ['com.google.android.apps.messaging', 'Bank SMS'],
 ];
 
-export default function SimulatorPanel({ onIngested }: { onIngested: () => void }) {
+interface Props {
+  devToken: string | null;
+  onIngested: () => void;
+  onAuthExpired?: () => void;
+}
+
+export default function SimulatorPanel({ devToken, onIngested, onAuthExpired }: Props) {
   const [pkg, setPkg] = useState(APPS[0][0]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -31,20 +37,26 @@ export default function SimulatorPanel({ onIngested }: { onIngested: () => void 
   async function run(kind: 'parse' | 'send') {
     setBusy(true);
     try {
+      const init: RequestInit = devToken ? { headers: { 'X-Dev-Token': devToken } } : {};
       const r = kind === 'parse'
-        ? await post('/dev/parse', payload())
-        : await post('/transactions/ingest-notification', payload());
+        ? await post('/dev/parse', payload(), init)
+        : await post('/transactions/ingest-notification', payload(), init);
       setOut(r);
       if (kind === 'send') onIngested();
     } catch (e) {
-      setOut({ error: (e as ApiError).details ?? (e as Error).message });
+      const apiErr = e as ApiError;
+      if (apiErr.code === 'DEV_LOCKED') onAuthExpired?.();
+      setOut({ error: apiErr.details ?? apiErr.message });
     } finally { setBusy(false); }
   }
 
   return (
     <div className="card space-y-3 border-dashed border-amber-300">
       <div>
-        <h3 className="font-medium">Notification simulator <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">dev only</span></h3>
+        <h3 className="font-medium">
+          Notification simulator{' '}
+          <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">super admin</span>
+        </h3>
         <p className="text-sm text-slate-500">Paste raw notification text to test the parser. &ldquo;Send&rdquo; goes through the same ingestion path as a real phone.</p>
       </div>
       <select className="input" defaultValue="" onChange={(e) => {

@@ -26,5 +26,6 @@ module.exports = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   cookieSameSite: parseSameSite(process.env.COOKIE_SAME_SITE),
   enableDevSimulator: String(process.env.ENABLE_DEV_SIMULATOR).toLowerCase() === 'true',
+  superAdminPin: String(process.env.SUPER_ADMIN_PIN || '').trim(),
   isProd: process.env.NODE_ENV === 'production',
 };
