@@ -4,6 +4,7 @@ import { inr, monthLabel, time12h } from '../lib/format';
 import type { Txn, TxnPage } from '../lib/types';
 import CustomSelect, { type SelectOption } from './CustomSelect';
 import DatePicker from './DatePicker';
+import ConfirmModal from './ConfirmModal';
 
 const BADGE: Record<string, string> = {
   Food: 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200/70',
@@ -46,6 +47,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftDesc, setDraftDesc] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Txn | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(q), 300); return () => clearTimeout(t); }, [q]);
@@ -87,16 +89,19 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
     }
   }
 
-  async function removeTxn(id: string) {
-    if (!confirm('Delete this transaction? Monthly totals and charts will update automatically.')) return;
+  async function confirmRemoveTxn() {
+    if (!pendingDelete) return;
+    const id = pendingDelete.id;
     setBusyId(id);
     setError(null);
     try {
       await del(`/transactions/${id}`);
       if (data && data.transactions.length === 1 && page > 1) setPage((p) => p - 1);
+      setPendingDelete(null);
       onChanged?.();
     } catch (e) {
       setError((e as Error).message);
+      setPendingDelete(null);
     } finally {
       setBusyId(null);
     }
@@ -317,7 +322,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => removeTxn(t.id)}
+                          onClick={() => setPendingDelete(t)}
                           className="rounded-lg px-2.5 py-1 font-medium text-slate-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
                         >
                           Delete
@@ -384,6 +389,17 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(pendingDelete)}
+        tone="danger"
+        title="Delete transaction?"
+        message="This transaction will be permanently deleted, and your monthly totals and charts will recalculate automatically."
+        confirmLabel="Delete transaction"
+        busy={Boolean(pendingDelete && busyId === pendingDelete.id)}
+        onConfirm={confirmRemoveTxn}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

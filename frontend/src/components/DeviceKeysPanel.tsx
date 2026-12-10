@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { API_ORIGIN, api, del, post } from '../lib/api';
 import type { DeviceKey } from '../lib/types';
+import ConfirmModal from './ConfirmModal';
 
 interface Props {
   onKeysChanged?: (keys: DeviceKey[]) => void;
@@ -16,6 +17,8 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
   const [copied, setCopied] = useState(false);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'revoke' | 'delete'; key: DeviceKey } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const serverBase = (import.meta.env.VITE_PUBLIC_API_URL || API_ORIGIN || window.location.origin).replace(/\/+$/, '');
@@ -58,22 +61,24 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
     }
   }
 
-  async function revoke(id: string) {
-    if (!confirm('Revoke this key? The phone using it will stop syncing.')) return;
+  async function confirmKeyAction() {
+    if (!pendingAction) return;
+    setActionBusy(true);
     setError(null);
     try {
-      await post(`/device-keys/${id}/revoke`);
+      if (pendingAction.kind === 'revoke') {
+        await post(`/device-keys/${pendingAction.key.id}/revoke`);
+      } else {
+        await del(`/device-keys/${pendingAction.key.id}`);
+      }
+      setPendingAction(null);
       load();
-    } catch (err) { setError((err as Error).message); }
-  }
-
-  async function remove(id: string) {
-    if (!confirm('Delete this revoked key from the list?')) return;
-    setError(null);
-    try {
-      await del(`/device-keys/${id}`);
-      load();
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) {
+      setError((err as Error).message);
+      setPendingAction(null);
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function copyKey(val: string) {
@@ -275,7 +280,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
                 {isRevoked ? (
                   <button
                     type="button"
-                    onClick={() => remove(k.id)}
+                    onClick={() => setPendingAction({ kind: 'delete', key: k })}
                     className="inline-flex h-8 shrink-0 items-center rounded-xl border border-red-200 bg-red-50/70 px-3 text-xs font-medium text-red-700 transition hover:bg-red-100"
                   >
                     Delete
@@ -283,7 +288,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
                 ) : (
                   <button
                     type="button"
-                    onClick={() => revoke(k.id)}
+                    onClick={() => setPendingAction({ kind: 'revoke', key: k })}
                     className="inline-flex h-8 shrink-0 items-center rounded-xl border border-amber-200 bg-amber-50/70 px-3 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
                   >
                     Revoke
@@ -300,6 +305,21 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
           )}
         </ul>
       </div>
+
+      <ConfirmModal
+        open={Boolean(pendingAction)}
+        tone={pendingAction?.kind === 'revoke' ? 'warning' : 'danger'}
+        title={pendingAction?.kind === 'revoke' ? 'Revoke phone sync key?' : 'Delete revoked key?'}
+        message={
+          pendingAction?.kind === 'revoke'
+            ? 'The phone using this key will immediately stop syncing new UPI and bank SMS notifications.'
+            : 'This permanently removes the revoked key from your Phone sync keys list. Existing transactions are kept.'
+        }
+        confirmLabel={pendingAction?.kind === 'revoke' ? 'Revoke key' : 'Delete key'}
+        busy={actionBusy}
+        onConfirm={confirmKeyAction}
+        onCancel={() => setPendingAction(null)}
+      />
     </div>
   );
 }
