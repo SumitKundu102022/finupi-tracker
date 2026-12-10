@@ -187,7 +187,8 @@ export default function DashboardPage() {
         <section id="phone-sync-section" className={`grid gap-4 ${devUnlocked && devVisible ? 'lg:grid-cols-2' : ''}`}>
           <DeviceKeysPanel
             onKeysChanged={setDeviceKeys}
-             />
+            showIngestEndpoint={devUnlocked && devVisible}
+          />
           {devUnlocked && devVisible && (
             <SimulatorPanel
               devToken={devToken}
