@@ -51,13 +51,13 @@ export default function SimulatorPanel({ devToken, onIngested, onAuthExpired }: 
   }
 
   return (
-    <div className="card space-y-3 border-dashed border-amber-300">
+    <div className="card-dark space-y-3 border-dashed border-[#523C14]">
       <div>
-        <h3 className="font-medium">
+        <h3 className="font-medium text-[#F8FAFC]">
           Notification simulator{' '}
-          <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">super admin</span>
+          <span className="ml-2 rounded border border-[#523C14] bg-[#282112] px-2 py-0.5 text-xs text-[#F59E0B]">super admin</span>
         </h3>
-        <p className="text-sm text-slate-500">Paste raw notification text to test the parser. &ldquo;Send&rdquo; goes through the same ingestion path as a real phone.</p>
+        <p className="text-sm text-[#94A3B8]">Paste raw notification text to test the parser. &ldquo;Send&rdquo; goes through the same ingestion path as a real phone.</p>
       </div>
       <select className="input" defaultValue="" onChange={(e) => {
         const p = PRESETS[Number(e.target.value)];
@@ -75,7 +75,7 @@ export default function SimulatorPanel({ devToken, onIngested, onAuthExpired }: 
         <button className="btn-ghost" disabled={busy || !(title || body)} onClick={() => run('parse')}>Test parser</button>
         <button className="btn-primary" disabled={busy || !(title || body)} onClick={() => run('send')}>Send as notification</button>
       </div>
-      {out !== null && <pre className="max-h-64 overflow-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">{JSON.stringify(out, null, 2)}</pre>}
+      {out !== null && <pre className="max-h-64 overflow-auto rounded-lg border border-[#1F2A38] bg-[#0B1018] p-3 text-xs text-[#CBD5E1]">{JSON.stringify(out, null, 2)}</pre>}
     </div>
   );
 }

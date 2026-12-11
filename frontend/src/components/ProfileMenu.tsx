@@ -68,21 +68,21 @@ export default function ProfileMenu({
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2.5 text-sm transition hover:bg-slate-50"
+        className="flex items-center gap-2 rounded-full border border-[#243142] bg-[#18212E] py-1 pl-1 pr-2.5 text-sm transition hover:bg-[#1F2A38]"
       >
-        <span className="relative grid h-7 w-7 place-items-center rounded-full bg-indigo-600 text-xs font-semibold text-white">
+        <span className="relative grid h-7 w-7 place-items-center rounded-full bg-[#10B981] text-xs font-bold text-[#052E16]">
           {initialsOf(user.name)}
           {devUnlocked && (
             <span
               title="Super Admin Developer Mode active"
-              className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber-500"
+              className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#18212E] bg-[#F59E0B]"
             />
           )}
         </span>
-        <span className="hidden max-w-[110px] truncate text-xs font-medium text-slate-700 sm:inline">
+        <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F8FAFC] sm:inline">
           {user.name}
         </span>
-        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-slate-400" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#94A3B8]" aria-hidden="true">
           <path
             fillRule="evenodd"
             d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
@@ -94,21 +94,21 @@ export default function ProfileMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white py-2 shadow-xl shadow-slate-200/70"
+          className="absolute right-0 z-40 mt-2 w-64 rounded-2xl border border-[#1F2A38] bg-[#131A24] py-2 shadow-2xl shadow-black/50"
         >
-          <div className="border-b border-slate-100 px-4 py-2.5">
+          <div className="border-b border-[#1F2A38] px-4 py-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
+              <p className="truncate text-sm font-semibold text-[#F8FAFC]">{user.name}</p>
               {devUnlocked && (
-                <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                <span className="shrink-0 rounded-full border border-[#523C14] bg-[#282112] px-2 py-0.5 text-[10px] font-semibold text-[#F59E0B]">
                   Super Admin
                 </span>
               )}
             </div>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
+            <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
           </div>
 
-          <div className="py-1 text-sm text-slate-700">
+          <div className="py-1 text-sm text-[#CBD5E1]">
             {onGoDashboard && (
               <MenuItem label="Go to Dashboard" onClick={() => { setOpen(false); onGoDashboard(); }} />
             )}
@@ -124,21 +124,21 @@ export default function ProfileMenu({
           </div>
 
           {onToggleDeveloperMode && (
-            <div className="border-t border-slate-100 py-1 text-sm">
-              <div className="flex items-center justify-between px-4 py-2 hover:bg-slate-50">
+            <div className="border-t border-[#1F2A38] py-1 text-sm">
+              <div className="flex items-center justify-between px-4 py-2 hover:bg-[#18212E]">
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => { setOpen(false); onToggleDeveloperMode(); }}
-                  className="flex flex-1 items-center justify-between gap-2 text-left text-slate-700"
+                  className="flex flex-1 items-center justify-between gap-2 text-left text-[#CBD5E1] hover:text-[#F8FAFC]"
                 >
                   <span>Developer mode</span>
                   {devUnlocked ? (
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${devVisible ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${devVisible ? 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' : 'bg-[#18212E] text-[#94A3B8]'}`}>
                       {devVisible ? 'On' : 'Off'}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#18212E] px-2 py-0.5 text-[11px] font-medium text-[#94A3B8]">
                       PIN
                     </span>
                   )}
@@ -148,7 +148,7 @@ export default function ProfileMenu({
                     type="button"
                     onClick={() => { setOpen(false); onLockDeveloperMode(); }}
                     title="Lock Super Admin Developer Mode"
-                    className="ml-2 text-xs text-slate-400 hover:text-red-600"
+                    className="ml-2 text-xs text-[#64748B] hover:text-[#F87171]"
                   >
                     Lock
                   </button>
@@ -157,12 +157,12 @@ export default function ProfileMenu({
             </div>
           )}
 
-          <div className="border-t border-slate-100 pt-1">
+          <div className="border-t border-[#1F2A38] pt-1">
             <button
               type="button"
               role="menuitem"
               onClick={() => { setOpen(false); onSignOut(); }}
-              className="block w-full px-4 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+              className="block w-full px-4 py-2 text-left text-sm font-medium text-[#F87171] hover:bg-[#2A161B]"
             >
               Sign out
             </button>
@@ -179,7 +179,7 @@ function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="block w-full px-4 py-2 text-left transition hover:bg-slate-50 hover:text-slate-900"
+      className="block w-full px-4 py-2 text-left transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
     >
       {label}
     </button>

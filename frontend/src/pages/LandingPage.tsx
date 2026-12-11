@@ -8,10 +8,10 @@ import HelpModal from '../components/HelpModal';
 import FeedbackModal from '../components/FeedbackModal';
 
 const PREVIEW_TXNS = [
-  { name: 'Swiggy', app: 'Google Pay', cat: 'Food', amount: '-₹250.00', credit: false, badge: 'bg-orange-50 text-orange-700' },
-  { name: 'Rahul Sharma', app: 'PhonePe', cat: 'Income', amount: '+₹1,500.00', credit: true, badge: 'bg-emerald-50 text-emerald-700' },
-  { name: 'Uber India', app: 'SuperPay', cat: 'Travel', amount: '-₹189.00', credit: false, badge: 'bg-sky-50 text-sky-700' },
-  { name: 'Zomato', app: 'Bank SMS', cat: 'Food', amount: '-₹350.00', credit: false, badge: 'bg-orange-50 text-orange-700' },
+  { name: 'Swiggy', app: 'Google Pay', cat: 'Food', amount: '-₹250.00', credit: false, badge: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' },
+  { name: 'Rahul Sharma', app: 'PhonePe', cat: 'Income', amount: '+₹1,500.00', credit: true, badge: 'border border-[#124E3B] bg-[#0E2E24] text-[#10B981]' },
+  { name: 'Uber India', app: 'SuperPay', cat: 'Travel', amount: '-₹189.00', credit: false, badge: 'border border-sky-400/25 bg-sky-500/15 text-sky-300' },
+  { name: 'Zomato', app: 'Bank SMS', cat: 'Food', amount: '-₹350.00', credit: false, badge: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' },
 ];
 
 const SUPPORTED_APPS = [
@@ -40,17 +40,17 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-indigo-50/40 text-slate-900">
+    <div className="min-h-screen bg-[#0B1018] text-[#F8FAFC]">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[#1F2A38] bg-[#0B1018]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5">
           <Link to="/" className="focus:outline-none">
             <FinDosLogo showTag />
           </Link>
-          <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
-            <a href="#how-it-works" className="transition hover:text-slate-900">How it works</a>
-            <a href="#security" className="transition hover:text-slate-900">Privacy &amp; Sync</a>
-            <a href="#apps" className="transition hover:text-slate-900">Supported Apps</a>
+          <nav className="hidden items-center gap-6 text-sm font-medium text-[#94A3B8] md:flex">
+            <a href="#how-it-works" className="transition hover:text-[#F8FAFC]">How it works</a>
+            <a href="#security" className="transition hover:text-[#F8FAFC]">Privacy &amp; Sync</a>
+            <a href="#apps" className="transition hover:text-[#F8FAFC]">Supported Apps</a>
           </nav>
           {user ? (
             <div className="flex items-center gap-2.5">
@@ -77,30 +77,30 @@ export default function LandingPage() {
       {/* Hero */}
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 lg:grid-cols-12 lg:py-20">
         <div className="space-y-6 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#124E3B] bg-[#0E2E24] px-3 py-1 text-xs font-medium text-[#10B981]">
+            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
             Automatic UPI &amp; Bank SMS Tracking
           </div>
 
-          <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+          <h1 className="text-4xl font-bold tracking-tight text-[#F8FAFC] sm:text-5xl">
             Every UPI payment tracked automatically.{' '}
-            <span className="text-indigo-600">Zero manual entry.</span>
+            <span className="text-[#10B981]">Zero manual entry.</span>
           </h1>
 
-          <p className="text-base leading-relaxed text-slate-600 sm:text-lg">
-            <strong>FinDos</strong> connects your Android payment notifications straight to your personal
+          <p className="text-base leading-relaxed text-[#94A3B8] sm:text-lg">
+            <strong className="text-[#F8FAFC]">FinDos</strong> connects your Android payment notifications straight to your personal
             finance dashboard. Track net balance, weekly spending limits, and categorized UPI expenses
             in real time—without typing a single entry.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {user ? (
-              <Link to="/" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-indigo-200">
+              <Link to="/" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20">
                 Go to Dashboard
               </Link>
             ) : (
               <>
-                <Link to="/signup" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-indigo-200">
+                <Link to="/signup" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20">
                   Create free account
                 </Link>
                 <Link to="/login" className="btn-ghost px-5 py-2.5 text-base">
@@ -113,62 +113,62 @@ export default function LandingPage() {
                 href={apkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#124E3B] bg-[#0E2E24] px-4 py-2.5 text-sm font-medium text-[#10B981] transition hover:bg-[#124E3B]"
               >
                 Download FinDos APK
               </a>
             )}
           </div>
 
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#64748B]">
             OTPs, PINs, and payment requests are filtered on-device before anything leaves your phone.
           </p>
         </div>
 
         {/* Interactive Preview Mockup */}
         <div className="lg:col-span-6">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xl shadow-slate-200/60">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="rounded-3xl border border-[#1F2A38] bg-[#131A24] p-5 shadow-2xl shadow-black/40">
+            <div className="mb-4 flex items-center justify-between border-b border-[#1F2A38] pb-3">
               <div className="flex items-center gap-2">
                 <FinDosLogo size="sm" />
-                <span className="text-xs text-slate-400">· Overview</span>
+                <span className="text-xs text-[#64748B]">· Overview</span>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#124E3B] bg-[#0E2E24] px-2.5 py-1 text-xs font-medium text-[#10B981]">
+                <span className="h-2 w-2 rounded-full bg-[#10B981]" />
                 Auto-Sync Active
               </span>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                <p className="text-xs text-slate-500">Net account balance</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900">₹42,611.00</p>
+              <div className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-4">
+                <p className="text-xs text-[#94A3B8]">Net account balance</p>
+                <p className="mt-1 text-2xl font-bold text-[#F8FAFC]">₹42,611.00</p>
               </div>
-              <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+              <div className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-slate-500">Weekly margin left</p>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  <p className="text-xs text-[#94A3B8]">Weekly margin left</p>
+                  <span className="rounded-full border border-[#124E3B] bg-[#0E2E24] px-2 py-0.5 text-[10px] font-semibold text-[#10B981]">
                     On track
                   </span>
                 </div>
-                <p className="mt-1 text-2xl font-bold text-emerald-700">₹1,711.00</p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                  <div className="h-full w-2/5 rounded-full bg-emerald-500" />
+                <p className="mt-1 text-2xl font-bold text-[#10B981]">₹1,711.00</p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#1F2A38]">
+                  <div className="h-full w-2/5 rounded-full bg-[#10B981]" />
                 </div>
               </div>
             </div>
 
             <div className="mt-4 space-y-2">
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Live captured notifications</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-[#64748B]">Live captured notifications</p>
               {PREVIEW_TXNS.map((t) => (
-                <div key={t.name + t.amount} className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-2 text-sm">
+                <div key={t.name + t.amount} className="flex items-center justify-between rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 text-sm">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-800">{t.name}</p>
-                    <p className="text-[11px] text-slate-400">{t.app}</p>
+                    <p className="truncate font-medium text-[#F8FAFC]">{t.name}</p>
+                    <p className="text-[11px] text-[#64748B]">{t.app}</p>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${t.badge}`}>{t.cat}</span>
-                    <span className={`font-semibold tabular-nums ${t.credit ? 'text-emerald-600' : 'text-red-600'}`}>
+                    <span className={`font-semibold tabular-nums ${t.credit ? 'text-[#10B981]' : 'text-[#F87171]'}`}>
                       {t.amount}
                     </span>
                   </div>
@@ -180,11 +180,11 @@ export default function LandingPage() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="border-t border-slate-200/80 bg-white py-14">
+      <section id="how-it-works" className="border-t border-[#1F2A38] bg-[#0F1620] py-14">
         <div className="mx-auto max-w-6xl px-4">
           <div className="max-w-2xl">
-            <h2 className="text-2xl font-bold text-slate-900">Up and running in 2 minutes</h2>
-            <p className="mt-1 text-sm text-slate-600">No bank passwords, no SMS scraping permissions, no manual spreadsheets.</p>
+            <h2 className="text-2xl font-bold text-[#F8FAFC]">Up and running in 2 minutes</h2>
+            <p className="mt-1 text-sm text-[#94A3B8]">No bank passwords, no SMS scraping permissions, no manual spreadsheets.</p>
           </div>
           <div className="mt-8 grid gap-5 md:grid-cols-3">
             {[
@@ -204,12 +204,12 @@ export default function LandingPage() {
                 desc: 'Transactions appear automatically with smart categories, duplicate removal, and weekly budget alerts.',
               },
             ].map((item) => (
-              <div key={item.step} className="card space-y-2">
-                <span className="inline-block rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600">
+              <div key={item.step} className="card-dark space-y-2">
+                <span className="inline-block rounded-lg border border-[#124E3B] bg-[#0E2E24] px-2.5 py-1 text-xs font-bold text-[#10B981]">
                   STEP {item.step}
                 </span>
-                <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-sm text-slate-600">{item.desc}</p>
+                <h3 className="text-base font-semibold text-[#F8FAFC]">{item.title}</h3>
+                <p className="text-sm text-[#94A3B8]">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -219,24 +219,24 @@ export default function LandingPage() {
       {/* Security & Supported apps */}
       <section id="security" className="mx-auto max-w-6xl px-4 py-14">
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="card space-y-3">
-            <h3 className="text-lg font-semibold text-slate-900">Built for privacy &amp; accuracy</h3>
-            <ul className="space-y-2 text-sm text-slate-600">
-              <li>• <strong>On-device OTP shield:</strong> OTPs, PINs, and verification codes are blocked before leaving your phone.</li>
-              <li>• <strong>Smart 2-minute dedup:</strong> If both Google Pay and your bank SMS notify for the same payment, FinDos logs it only once.</li>
-              <li>• <strong>Revocable device keys:</strong> Each phone gets a unique `upik_` key you can revoke or delete anytime.</li>
-              <li>• <strong>Offline retry queue:</strong> Android WorkManager queues alerts when you are offline and syncs automatically when back online.</li>
+          <div className="card-dark space-y-3">
+            <h3 className="text-lg font-semibold text-[#F8FAFC]">Built for privacy &amp; accuracy</h3>
+            <ul className="space-y-2 text-sm text-[#94A3B8]">
+              <li>• <strong className="text-[#F8FAFC]">On-device OTP shield:</strong> OTPs, PINs, and verification codes are blocked before leaving your phone.</li>
+              <li>• <strong className="text-[#F8FAFC]">Smart 2-minute dedup:</strong> If both Google Pay and your bank SMS notify for the same payment, FinDos logs it only once.</li>
+              <li>• <strong className="text-[#F8FAFC]">Revocable device keys:</strong> Each phone gets a unique `upik_` key you can revoke or delete anytime.</li>
+              <li>• <strong className="text-[#F8FAFC]">Offline retry queue:</strong> Android WorkManager queues alerts when you are offline and syncs automatically when back online.</li>
             </ul>
           </div>
 
-          <div id="apps" className="card space-y-3">
-            <h3 className="text-lg font-semibold text-slate-900">Works with your favorite Indian apps</h3>
-            <p className="text-sm text-slate-600">
+          <div id="apps" className="card-dark space-y-3">
+            <h3 className="text-lg font-semibold text-[#F8FAFC]">Works with your favorite Indian apps</h3>
+            <p className="text-sm text-[#94A3B8]">
               Captures alerts across major UPI apps, OEM SMS apps (Google, Samsung, Xiaomi, OnePlus, Vivo), and bank notifications:
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {SUPPORTED_APPS.map((app) => (
-                <span key={app} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
+                <span key={app} className="rounded-full border border-[#243142] bg-[#0F1620] px-3 py-1 text-xs font-medium text-[#CBD5E1]">
                   {app}
                 </span>
               ))}
@@ -246,20 +246,20 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200/80 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-slate-500">
+      <footer className="border-t border-[#1F2A38] bg-[#0B1018]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-[#94A3B8]">
           <FinDosLogo size="sm" />
           <div className="flex items-center gap-4">
             {user ? (
-              <Link to="/" className="hover:text-slate-800">Dashboard</Link>
+              <Link to="/" className="hover:text-[#F8FAFC]">Dashboard</Link>
             ) : (
               <>
-                <Link to="/login" className="hover:text-slate-800">Sign in</Link>
-                <Link to="/signup" className="hover:text-slate-800">Create account</Link>
+                <Link to="/login" className="hover:text-[#F8FAFC]">Sign in</Link>
+                <Link to="/signup" className="hover:text-[#F8FAFC]">Create account</Link>
               </>
             )}
             {apkUrl && (
-              <a href={apkUrl} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">
+              <a href={apkUrl} target="_blank" rel="noreferrer" className="text-[#10B981] hover:underline">
                 Download FinDos APK
               </a>
             )}

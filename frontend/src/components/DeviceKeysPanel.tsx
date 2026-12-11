@@ -96,17 +96,17 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
   const activeCount = keys.filter((k) => !k.revoked_at).length;
 
   return (
-    <div className="card space-y-4">
+    <div className="card-dark space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-semibold text-slate-900">Phone sync keys (FinDos)</h2>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 tabular-nums">
+            <h2 className="text-base font-semibold text-[#F8FAFC]">Phone sync keys (FinDos)</h2>
+            <span className="rounded-full border border-[#243142] bg-[#18212E] px-2.5 py-0.5 text-xs font-medium text-[#94A3B8] tabular-nums">
               {activeCount} active
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-sm text-[#94A3B8]">
             Create a key per Android phone and pair it via QR code or one-tap link.
           </p>
         </div>
@@ -116,7 +116,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
             href={apkUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700"
+            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399]"
           >
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
               <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
@@ -125,41 +125,41 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
             Download FinDos APK
           </a>
         ) : (
-          <span className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500">
+          <span className="rounded-xl border border-[#243142] bg-[#0F1620] px-3 py-1.5 text-xs font-medium text-[#94A3B8]">
             APK source in <code>android/</code>
           </span>
         )}
       </div>
 
       {/* Setup Steps */}
-      <ol className="space-y-1.5 rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3.5 text-xs text-slate-600">
+      <ol className="space-y-1.5 rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3.5 text-xs text-[#94A3B8]">
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">1</span>
-          <span>Install the <strong>FinDos</strong> Android app and tap <strong>Grant notification access</strong>.</span>
+          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#124E3B] bg-[#0E2E24] text-[10px] font-bold text-[#10B981]">1</span>
+          <span>Install the <strong className="text-[#F8FAFC]">FinDos</strong> Android app and tap <strong className="text-[#F8FAFC]">Grant notification access</strong>.</span>
         </li>
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">2</span>
+          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#124E3B] bg-[#0E2E24] text-[10px] font-bold text-[#10B981]">2</span>
           <span>Create a key below for your phone.</span>
         </li>
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">3</span>
-          <span>Scan the QR code in FinDos (or tap <strong>Open in FinDos</strong> if browsing on your phone).</span>
+          <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#124E3B] bg-[#0E2E24] text-[10px] font-bold text-[#10B981]">3</span>
+          <span>Scan the QR code in FinDos (or tap <strong className="text-[#F8FAFC]">Open in FinDos</strong> if browsing on your phone).</span>
         </li>
       </ol>
 
       {/* Create Key Toolbar */}
-      <form onSubmit={create} className="rounded-2xl border border-slate-200/80 bg-slate-50/75 p-3">
-        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <form onSubmit={create} className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3">
+        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
           Device label
         </label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
-            <svg viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" aria-hidden="true">
               <path d="M8 16.25a.75.75 0 01.75-.75h2.5a.75.75 0 010 1.5h-2.5a.75.75 0 01-.75-.75z" />
               <path fillRule="evenodd" d="M4 4a3 3 0 013-3h6a3 3 0 013 3v12a3 3 0 01-3 3H7a3 3 0 01-3-3V4zm4-1.5v.75c0 .414.336.75.75.75h2.5a.75.75 0 00.75-.75V2.5h1A1.5 1.5 0 0114.5 4v12a1.5 1.5 0 01-1.5 1.5H7A1.5 1.5 0 015.5 16V4A1.5 1.5 0 017 2.5h1z" clipRule="evenodd" />
             </svg>
             <input
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+              className="h-10 w-full rounded-xl border border-[#243142] bg-[#131A24] pl-9 pr-3 text-sm text-[#F8FAFC] outline-none transition placeholder:text-[#64748B] hover:border-[#334155] focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15"
               placeholder="e.g. Pixel 8, OnePlus 12…"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
@@ -170,7 +170,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
           <button
             type="submit"
             disabled={busy || !label.trim()}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span>+</span>
             <span>{busy ? 'Creating…' : 'Create key'}</span>
@@ -178,41 +178,41 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
         </div>
       </form>
 
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3.5 py-2.5 text-sm text-[#F87171]">{error}</p>}
 
       {/* QR Pairing Reveal Box */}
       {secret && pairUri && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm">
-          <p className="font-semibold text-amber-900">Pair FinDos now — this key won&apos;t be shown again.</p>
+        <div className="rounded-2xl border border-[#124E3B] bg-[#0E2E24]/50 p-4 text-sm">
+          <p className="font-semibold text-[#F8FAFC]">Pair FinDos now — this key won&apos;t be shown again.</p>
           <div className="mt-3 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
             {qrUrl && (
-              <div className="shrink-0 rounded-xl border border-amber-200 bg-white p-2.5 shadow-sm">
+              <div className="shrink-0 rounded-xl border border-[#1F2A38] bg-white p-2.5 shadow-sm">
                 <img src={qrUrl} alt="FinDos pairing QR code" className="h-40 w-40" />
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-2.5">
-              <p className="text-xs text-amber-900">
-                Open <strong>FinDos</strong> on your phone and tap <strong>Scan QR Code</strong>, or copy the key manually:
+              <p className="text-xs text-[#CBD5E1]">
+                Open <strong className="text-[#F8FAFC]">FinDos</strong> on your phone and tap <strong className="text-[#F8FAFC]">Scan QR Code</strong>, or copy the key manually:
               </p>
-              <code className="block break-all rounded-xl border border-amber-200/80 bg-white px-3 py-2 font-mono text-xs text-slate-800">{secret}</code>
+              <code className="block break-all rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 font-mono text-xs text-[#10B981]">{secret}</code>
               <div className="flex flex-wrap gap-2">
                 <a
                   href={pairUri}
-                  className="inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-3.5 text-xs font-medium text-white shadow-sm transition hover:bg-indigo-700"
+                  className="inline-flex h-9 items-center justify-center rounded-xl bg-[#10B981] px-3.5 text-xs font-semibold text-[#052E16] shadow-sm transition hover:bg-[#34D399]"
                 >
                   Open in FinDos
                 </a>
                 <button
                   type="button"
                   onClick={() => copyKey(secret)}
-                  className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50"
+                  className="inline-flex h-9 items-center justify-center rounded-xl border border-[#243142] bg-[#161E29] px-3.5 text-xs font-medium text-[#F8FAFC] transition hover:bg-[#1E293B]"
                 >
                   {copied ? 'Copied!' : 'Copy key'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSecret(null)}
-                  className="inline-flex h-9 items-center justify-center rounded-xl border border-transparent px-3 text-xs font-medium text-slate-600 transition hover:bg-amber-100"
+                  className="inline-flex h-9 items-center justify-center rounded-xl border border-transparent px-3 text-xs font-medium text-[#94A3B8] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
                 >
                   Done
                 </button>
@@ -224,18 +224,18 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
 
       {/* Ingest Endpoint: visible only when Super Admin Developer Mode is enabled */}
       {showIngestEndpoint && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#523C14] bg-[#282112]/60 px-3.5 py-2.5 text-xs">
           <div className="min-w-0 flex-1">
-            <span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+            <span className="mr-2 rounded border border-[#523C14] bg-[#282112] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
               Dev
             </span>
-            <span className="font-medium text-slate-600">Ingest endpoint: </span>
-            <code className="break-all font-mono text-slate-800">{endpoint}</code>
+            <span className="font-medium text-[#94A3B8]">Ingest endpoint: </span>
+            <code className="break-all font-mono text-[#F8FAFC]">{endpoint}</code>
           </div>
           <button
             type="button"
             onClick={copyEndpoint}
-            className="shrink-0 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-amber-100/60"
+            className="shrink-0 rounded-lg border border-[#523C14] bg-[#18212E] px-2.5 py-1 text-[11px] font-medium text-[#F59E0B] transition hover:bg-[#282112]"
           >
             {copiedEndpoint ? 'Copied!' : 'Copy URL'}
           </button>
@@ -243,32 +243,32 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
       )}
 
       {/* Keys List */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
-        <ul className="divide-y divide-slate-100 text-sm">
+      <div className="overflow-hidden rounded-2xl border border-[#1F2A38] bg-[#0F1620]">
+        <ul className="divide-y divide-[#1F2A38] text-sm">
           {keys.map((k) => {
             const isRevoked = Boolean(k.revoked_at);
             const dotClass = isRevoked
-              ? 'bg-slate-300'
+              ? 'bg-[#64748B]'
               : k.last_used_at
-              ? 'bg-emerald-500'
-              : 'bg-amber-400';
+              ? 'bg-[#10B981]'
+              : 'bg-[#F59E0B]';
             return (
-              <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50/80">
+              <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#18212E]/70">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium text-slate-900">{k.label}</p>
-                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+                      <p className="truncate font-medium text-[#F8FAFC]">{k.label}</p>
+                      <span className="rounded-md border border-[#243142] bg-[#18212E] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                         {k.key_prefix}…
                       </span>
                       {isRevoked && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        <span className="rounded-full border border-[#243142] bg-[#18212E] px-2 py-0.5 text-[10px] font-semibold text-[#94A3B8]">
                           Revoked
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-[#64748B]">
                       {isRevoked
                         ? `Revoked on ${new Date(k.revoked_at!).toLocaleDateString('en-IN')}`
                         : k.last_used_at
@@ -281,7 +281,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
                   <button
                     type="button"
                     onClick={() => setPendingAction({ kind: 'delete', key: k })}
-                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-red-200 bg-red-50/70 px-3 text-xs font-medium text-red-700 transition hover:bg-red-100"
+                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3 text-xs font-medium text-[#F87171] transition hover:bg-[#3A1C23]"
                   >
                     Delete
                   </button>
@@ -289,7 +289,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
                   <button
                     type="button"
                     onClick={() => setPendingAction({ kind: 'revoke', key: k })}
-                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-amber-200 bg-amber-50/70 px-3 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#523C14] bg-[#282112] px-3 text-xs font-medium text-[#F59E0B] transition hover:bg-[#382E18]"
                   >
                     Revoke
                   </button>
@@ -299,8 +299,8 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
           })}
           {keys.length === 0 && (
             <li className="px-4 py-8 text-center">
-              <p className="text-sm font-medium text-slate-700">No key has been created yet.</p>
-              <p className="mt-1 text-xs text-slate-400">Enter your phone name above and click Create key to generate a pairing QR code.</p>
+              <p className="text-sm font-medium text-[#CBD5E1]">No key has been created yet.</p>
+              <p className="mt-1 text-xs text-[#64748B]">Enter your phone name above and click Create key to generate a pairing QR code.</p>
             </li>
           )}
         </ul>

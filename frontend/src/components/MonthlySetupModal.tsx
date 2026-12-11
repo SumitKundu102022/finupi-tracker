@@ -33,24 +33,24 @@ export default function MonthlySetupModal({ monthYear, initial, dismissible, onC
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 px-4" role="dialog" aria-modal="true">
-      <form onSubmit={submit} className="card w-full max-w-md space-y-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
+      <form onSubmit={submit} className="card-dark w-full max-w-md space-y-4">
         <div>
-          <h2 className="text-lg font-semibold">{initial ? 'Edit' : 'Set up'} {monthLabel(monthYear)}</h2>
-          <p className="text-sm text-slate-500">
+          <h2 className="text-lg font-semibold text-[#F8FAFC]">{initial ? 'Edit' : 'Set up'} {monthLabel(monthYear)}</h2>
+          <p className="text-sm text-[#94A3B8]">
             {initial
               ? 'Changing these recalculates this month’s balance from your recorded transactions.'
               : 'Enter your opening numbers for this month. Transactions will update them automatically.'}
           </p>
         </div>
-        <label className="block text-sm">Starting net account balance (₹)
+        <label className="block text-sm text-[#CBD5E1]">Starting net account balance (₹)
           <input className="input mt-1" type="number" step="0.01" inputMode="decimal" required value={balance} onChange={(e) => setBalance(e.target.value)} />
         </label>
-        <label className="block text-sm">Weekly margin amount (₹)
+        <label className="block text-sm text-[#CBD5E1]">Weekly margin amount (₹)
           <input className="input mt-1" type="number" step="0.01" min="0" inputMode="decimal" required value={margin} onChange={(e) => setMargin(e.target.value)} />
-          <span className="text-xs text-slate-500">The most you plan to spend in a Monday–Sunday week.</span>
+          <span className="text-xs text-[#64748B]">The most you plan to spend in a Monday–Sunday week.</span>
         </label>
-        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
         <div className="flex justify-end gap-2">
           {dismissible && <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>}
           <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>

@@ -1250,7 +1250,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (active) {
-            actionBadge.text = "Sync ready"
+            actionBadge.text = "Sync live"
             actionBadge.setTextColor(cEmerald)
             actionBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
             connDot.background = roundedBox(cEmerald, 99f)

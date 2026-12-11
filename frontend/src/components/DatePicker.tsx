@@ -111,7 +111,7 @@ export default function DatePicker({
 
   return (
     <div ref={wrapRef} className="relative">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
         {label}
       </span>
       <div className="relative">
@@ -120,17 +120,17 @@ export default function DatePicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={`flex h-10 w-full items-center rounded-xl border bg-white pl-9 pr-8 text-left text-sm shadow-sm outline-none transition ${
+          className={`flex h-10 w-full items-center rounded-xl border bg-[#131A24] pl-9 pr-8 text-left text-sm outline-none transition ${
             open
-              ? 'border-indigo-500 ring-4 ring-indigo-500/10'
-              : 'border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
+              ? 'border-[#10B981] ring-4 ring-[#10B981]/15'
+              : 'border-[#243142] hover:border-[#334155] focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15'
           }`}
         >
           <svg
             viewBox="0 0 20 20"
             fill="currentColor"
             className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${
-              open || value ? 'text-indigo-500' : 'text-slate-400'
+              open || value ? 'text-[#10B981]' : 'text-[#64748B]'
             }`}
             aria-hidden="true"
           >
@@ -140,7 +140,7 @@ export default function DatePicker({
               clipRule="evenodd"
             />
           </svg>
-          <span className={`truncate ${display ? 'font-medium text-slate-800' : 'text-slate-400'}`}>
+          <span className={`truncate ${display ? 'font-medium text-[#F8FAFC]' : 'text-[#64748B]'}`}>
             {display || placeholder}
           </span>
         </button>
@@ -150,7 +150,7 @@ export default function DatePicker({
             type="button"
             onClick={(e) => { e.stopPropagation(); onChange(''); }}
             aria-label={`Clear ${label}`}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#94A3B8] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
           >
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
               <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
@@ -160,7 +160,7 @@ export default function DatePicker({
           <svg
             viewBox="0 0 20 20"
             fill="currentColor"
-            className={`pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-transform ${
+            className={`pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] transition-transform ${
               open ? 'rotate-180' : ''
             }`}
             aria-hidden="true"
@@ -174,7 +174,7 @@ export default function DatePicker({
         <div
           role="dialog"
           aria-label={`${label} calendar`}
-          className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl shadow-slate-200/80 ${
+          className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-[#1F2A38] bg-[#131A24] p-3.5 shadow-2xl shadow-black/50 ${
             align === 'right' ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'
           }`}
         >
@@ -184,23 +184,23 @@ export default function DatePicker({
               type="button"
               onClick={prevMonth}
               aria-label="Previous month"
-              className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-[#243142] bg-[#18212E] text-[#CBD5E1] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
             >
               ‹
             </button>
-            <span className="text-sm font-semibold text-slate-900">{monthTitle}</span>
+            <span className="text-sm font-semibold text-[#F8FAFC]">{monthTitle}</span>
             <button
               type="button"
               onClick={nextMonth}
               aria-label="Next month"
-              className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-[#243142] bg-[#18212E] text-[#CBD5E1] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
             >
               ›
             </button>
           </div>
 
           {/* Weekday Labels */}
-          <div className="mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
             {WEEKDAYS.map((w) => (
               <div key={w} className="py-1">{w}</div>
             ))}
@@ -222,12 +222,12 @@ export default function DatePicker({
                   onClick={() => pick(iso)}
                   className={`grid h-8 w-full place-items-center rounded-lg text-xs font-medium transition ${
                     selected
-                      ? 'bg-indigo-600 font-semibold text-white shadow-sm'
+                      ? 'bg-[#10B981] font-semibold text-[#052E16] shadow-sm'
                       : disabled
-                      ? 'cursor-not-allowed text-slate-300'
+                      ? 'cursor-not-allowed text-[#334155]'
                       : isToday
-                      ? 'bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-300 hover:bg-indigo-100'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#0E2E24] font-semibold text-[#10B981] ring-1 ring-inset ring-[#124E3B] hover:bg-[#124E3B]'
+                      : 'text-[#CBD5E1] hover:bg-[#18212E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {day}
@@ -237,19 +237,19 @@ export default function DatePicker({
           </div>
 
           {/* Footer */}
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
+          <div className="mt-3 flex items-center justify-between border-t border-[#1F2A38] pt-2.5">
             <button
               type="button"
               disabled={isDisabled(todayIso)}
               onClick={() => pick(todayIso)}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 disabled:opacity-40"
+              className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#10B981] transition hover:bg-[#0E2E24] disabled:opacity-40"
             >
               Today
             </button>
             <button
               type="button"
               onClick={() => { onChange(''); setOpen(false); }}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#94A3B8] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
             >
               Clear
             </button>

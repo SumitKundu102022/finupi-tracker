@@ -94,7 +94,7 @@ export default function Navbar({
 
   const syncStatus = useMemo(() => {
     if (syncError) {
-      return { dot: 'bg-rose-500', pill: 'bg-rose-50 text-rose-700', label: 'Sync Offline', sub: syncError };
+      return { dot: 'bg-[#EF4444]', pill: 'border border-[#4C1D24] bg-[#2A161B] text-[#F87171]', label: 'Sync Offline', sub: syncError };
     }
     const active = deviceKeys.filter((k) => !k.revoked_at);
     const used = active
@@ -104,23 +104,23 @@ export default function Navbar({
     if (used.length > 0) {
       const latest = used[0];
       return {
-        dot: 'bg-emerald-500 animate-pulse',
-        pill: 'bg-emerald-50 text-emerald-700',
+        dot: 'bg-[#10B981] animate-pulse',
+        pill: 'border border-[#124E3B] bg-[#0E2E24] text-[#10B981]',
         label: 'Auto-Sync Active',
         sub: `${latest.label} · ${relativeTime(latest.last_used_at!)}`,
       };
     }
     if (active.length > 0) {
       return {
-        dot: 'bg-amber-500',
-        pill: 'bg-amber-50 text-amber-800',
+        dot: 'bg-[#F59E0B]',
+        pill: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]',
         label: 'Waiting for Phone',
         sub: `${active.length} key created · scan QR in FinDos`,
       };
     }
     return {
-      dot: 'bg-slate-400',
-      pill: 'bg-slate-100 text-slate-600',
+      dot: 'bg-[#64748B]',
+      pill: 'border border-[#243142] bg-[#18212E] text-[#94A3B8]',
       label: 'Sync Not Paired',
       sub: 'Create a FinDos phone sync key below',
     };
@@ -196,9 +196,9 @@ export default function Navbar({
   const months = availableMonths.length ? availableMonths : [selectedMonth];
 
   return (
-    <div className="sticky top-0 z-30 bg-[#F4F5F7]/90 pt-3 backdrop-blur">
+    <div className="sticky top-0 z-30 bg-[#0B1018]/90 pt-3 backdrop-blur">
       <div className="mx-auto max-w-6xl px-4">
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/75 bg-white px-4 py-2.5 shadow-sm shadow-slate-200/60 sm:rounded-full sm:px-5">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1F2A38] bg-[#131A24] px-4 py-2.5 shadow-lg shadow-black/25 sm:rounded-full sm:px-5">
           {/* Left: FinDos Logo */}
           <button type="button" onClick={onOverviewClick} className="focus:outline-none">
             <FinDosLogo size="sm" />
@@ -209,14 +209,14 @@ export default function Navbar({
             <button
               type="button"
               onClick={onOverviewClick}
-              className="rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
+              className="rounded-full bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#052E16] shadow-sm transition hover:bg-[#34D399]"
             >
               Overview
             </button>
 
             <Link
               to="/welcome"
-              className="rounded-full bg-slate-100/90 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-200/75 hover:text-slate-900"
+              className="rounded-full border border-[#243142] bg-[#18212E] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
             >
               Smart UPI &amp; Expense Tracker
             </Link>
@@ -224,7 +224,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => scrollTo('transactions-section')}
-              className="hidden rounded-full bg-slate-100/90 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-200/75 hover:text-slate-900 md:inline-flex"
+              className="hidden rounded-full border border-[#243142] bg-[#18212E] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC] md:inline-flex"
             >
               Transactions
             </button>
@@ -236,13 +236,13 @@ export default function Navbar({
                 aria-haspopup="listbox"
                 aria-expanded={monthOpen}
                 onClick={() => { setMonthOpen((v) => !v); setAlertsOpen(false); }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100/90 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-200/75 hover:text-slate-900"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#243142] bg-[#18212E] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
               >
-                <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 text-slate-500" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 text-[#94A3B8]" aria-hidden="true">
                   <path fillRule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clipRule="evenodd" />
                 </svg>
                 <span>{selectedMonth ? monthLabel(selectedMonth) : 'Month'}</span>
-                <svg viewBox="0 0 20 20" fill="currentColor" className={`h-3.5 w-3.5 text-slate-400 transition-transform ${monthOpen ? 'rotate-180' : ''}`} aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="currentColor" className={`h-3.5 w-3.5 text-[#64748B] transition-transform ${monthOpen ? 'rotate-180' : ''}`} aria-hidden="true">
                   <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
                 </svg>
               </button>
@@ -251,7 +251,7 @@ export default function Navbar({
                 <div
                   role="listbox"
                   aria-label="Select month"
-                  className="absolute left-0 z-40 mt-2 w-48 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-200/80"
+                  className="absolute left-0 z-40 mt-2 w-48 rounded-2xl border border-[#1F2A38] bg-[#131A24] p-1.5 shadow-2xl shadow-black/50"
                 >
                   {months.map((m) => {
                     const active = m === selectedMonth;
@@ -267,8 +267,8 @@ export default function Navbar({
                         }}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-slate-900 font-semibold text-white'
-                            : 'font-medium text-slate-700 hover:bg-slate-100'
+                            ? 'bg-[#10B981] font-semibold text-[#052E16]'
+                            : 'font-medium text-[#CBD5E1] hover:bg-[#18212E] hover:text-[#F8FAFC]'
                         }`}
                       >
                         <span>{monthLabel(m)}</span>
@@ -299,7 +299,7 @@ export default function Navbar({
               onClick={onOpenSettings}
               aria-label="Settings"
               title="Settings"
-              className="hidden h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 sm:grid"
+              className="hidden h-9 w-9 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC] sm:grid"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[18px] w-[18px]" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
@@ -313,39 +313,39 @@ export default function Navbar({
                 type="button"
                 onClick={() => { setAlertsOpen((v) => !v); setMonthOpen(false); }}
                 aria-label="Notifications and alerts"
-                className="relative grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
+                className="relative grid h-9 w-9 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[18px] w-[18px]" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
                 </svg>
                 {unreadCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {alertsOpen && (
-                <div className="absolute right-0 z-40 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-200/80">
-                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-sm font-semibold text-slate-900">Alerts</span>
+                <div className="absolute right-0 z-40 mt-2 w-80 rounded-2xl border border-[#1F2A38] bg-[#131A24] p-3 shadow-2xl shadow-black/50">
+                  <div className="mb-2 flex items-center justify-between border-b border-[#1F2A38] pb-2">
+                    <span className="text-sm font-semibold text-[#F8FAFC]">Alerts</span>
                     {unreadCount > 0 && (
-                      <button type="button" onClick={markAllRead} className="text-xs font-medium text-indigo-600 hover:underline">
+                      <button type="button" onClick={markAllRead} className="text-xs font-medium text-[#10B981] hover:underline">
                         Mark all read
                       </button>
                     )}
                   </div>
                   {alerts.length === 0 ? (
-                    <p className="py-5 text-center text-xs text-slate-400">All caught up! No active alerts.</p>
+                    <p className="py-5 text-center text-xs text-[#64748B]">All caught up! No active alerts.</p>
                   ) : (
                     <ul className="space-y-2">
                       {alerts.map((a) => {
                         const toneBar =
                           a.tone === 'red'
-                            ? 'border-l-rose-500 bg-rose-50/50'
+                            ? 'border-l-[#EF4444] bg-[#2A161B]/60'
                             : a.tone === 'amber'
-                            ? 'border-l-amber-500 bg-amber-50/50'
-                            : 'border-l-indigo-500 bg-indigo-50/40';
+                            ? 'border-l-[#F59E0B] bg-[#282112]/60'
+                            : 'border-l-[#10B981] bg-[#0E2E24]/60';
                         const isUnread = !readIds.includes(a.id);
                         return (
                           <li key={a.id}>
@@ -356,13 +356,13 @@ export default function Navbar({
                                 if (a.action) a.action();
                                 else scrollTo(a.targetId);
                               }}
-                              className={`w-full rounded-xl border border-slate-100 border-l-4 p-2.5 text-left transition hover:bg-slate-50 ${toneBar}`}
+                              className={`w-full rounded-xl border border-[#1F2A38] border-l-4 p-2.5 text-left transition hover:bg-[#18212E] ${toneBar}`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-semibold text-slate-900">{a.title}</span>
-                                {isUnread && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+                                <span className="text-xs font-semibold text-[#F8FAFC]">{a.title}</span>
+                                {isUnread && <span className="h-2 w-2 rounded-full bg-[#10B981]" />}
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-600">{a.detail}</p>
+                              <p className="mt-0.5 text-xs text-[#94A3B8]">{a.detail}</p>
                             </button>
                           </li>
                         );

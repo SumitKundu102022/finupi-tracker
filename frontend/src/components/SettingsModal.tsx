@@ -57,62 +57,62 @@ export default function SettingsModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 px-4" role="dialog" aria-modal="true" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="card w-full max-w-md space-y-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="card-dark w-full max-w-md space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold">Settings</h2>
-            <p className="text-sm text-slate-500">Dashboard sync behavior, filters, and data export.</p>
+            <h2 className="text-lg font-semibold text-[#F8FAFC]">Settings</h2>
+            <p className="text-sm text-[#94A3B8]">Dashboard sync behavior, filters, and data export.</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Close">✕</button>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#18212E] hover:text-[#F8FAFC]" aria-label="Close">✕</button>
         </div>
 
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#1F2A38] bg-[#0F1620] p-3">
           <div>
-            <p className="text-sm font-medium text-slate-900">Live auto-refresh (10s)</p>
-            <p className="text-xs text-slate-500">Automatically fetch new phone payments while this tab is open.</p>
+            <p className="text-sm font-medium text-[#F8FAFC]">Live auto-refresh (10s)</p>
+            <p className="text-xs text-[#94A3B8]">Automatically fetch new phone payments while this tab is open.</p>
           </div>
           <input
             type="checkbox"
-            className="h-4 w-4 accent-indigo-600"
+            className="h-4 w-4 accent-[#10B981]"
             checked={autoRefresh}
             onChange={(e) => onToggleAutoRefresh(e.target.checked)}
           />
         </label>
 
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#1F2A38] bg-[#0F1620] p-3">
           <div>
-            <p className="text-sm font-medium text-slate-900">Filter table by selected month</p>
-            <p className="text-xs text-slate-500">Keep the transaction table aligned with the top Month Switcher.</p>
+            <p className="text-sm font-medium text-[#F8FAFC]">Filter table by selected month</p>
+            <p className="text-xs text-[#94A3B8]">Keep the transaction table aligned with the top Month Switcher.</p>
           </div>
           <input
             type="checkbox"
-            className="h-4 w-4 accent-indigo-600"
+            className="h-4 w-4 accent-[#10B981]"
             checked={scopeToMonth}
             onChange={(e) => onToggleScopeToMonth(e.target.checked)}
           />
         </label>
 
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
+        <div className="flex items-center justify-between rounded-xl border border-[#1F2A38] bg-[#0F1620] p-3">
           <div>
-            <p className="text-sm font-medium text-slate-900">Server timezone</p>
-            <p className="text-xs text-slate-500">Used for day, week, and month boundaries.</p>
+            <p className="text-sm font-medium text-[#F8FAFC]">Server timezone</p>
+            <p className="text-xs text-[#94A3B8]">Used for day, week, and month boundaries.</p>
           </div>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700">{timezone}</span>
+          <span className="rounded-lg border border-[#243142] bg-[#18212E] px-2.5 py-1 font-mono text-xs text-[#CBD5E1]">{timezone}</span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2A38] pt-3">
           <button type="button" onClick={exportCsv} disabled={exporting} className="btn-ghost text-xs">
             {exporting ? 'Exporting…' : 'Export CSV'}
           </button>
           {apkUrl && (
-            <a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-indigo-600">
+            <a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-[#10B981]">
               Download FinDos APK
             </a>
           )}
           <button type="button" onClick={onClose} className="btn-primary text-xs">Done</button>
         </div>
-        {exportMsg && <p className="text-xs text-slate-600">{exportMsg}</p>}
+        {exportMsg && <p className="text-xs text-[#94A3B8]">{exportMsg}</p>}
       </div>
     </div>
   );

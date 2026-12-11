@@ -118,7 +118,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7]">
+    <div className="min-h-screen bg-[#0B1018] text-[#F8FAFC]">
       {user && (
         <Navbar
           user={user}
@@ -145,10 +145,10 @@ export default function DashboardPage() {
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-[#F8FAFC]">
               {activeMonth ? `${monthLabel(activeMonth)} Overview` : 'FinDos Overview'}
             </h1>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <p className="mt-0.5 text-sm text-[#94A3B8]">
               Welcome back, {user?.name}
             </p>
           </div>
@@ -156,24 +156,24 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setEditingMonth(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#10B981] px-4 text-xs font-semibold text-[#052E16] shadow-sm transition hover:bg-[#34D399]"
             >
               <span>{data.needs_setup ? '+ Set up month' : 'Edit month setup'}</span>
             </button>
           )}
         </div>
 
-        {error && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{error}</p>}
+        {error && <p role="alert" className="rounded-2xl border border-[#4C1D24] bg-[#2A161B] px-4 py-2.5 text-sm text-[#F87171]">{error}</p>}
 
         {data?.needs_setup && (
-          <div className="card flex flex-wrap items-center justify-between gap-3 border-indigo-200 bg-indigo-50/60">
+          <div className="card-dark flex flex-wrap items-center justify-between gap-3 border-[#124E3B] bg-[#0E2E24]/60">
             <div>
-              <h2 className="font-semibold text-slate-900">Set up {monthLabel(data.month_year)}</h2>
-              <p className="text-sm text-slate-600">
+              <h2 className="font-semibold text-[#F8FAFC]">Set up {monthLabel(data.month_year)}</h2>
+              <p className="text-sm text-[#94A3B8]">
                 Add your opening balance and weekly spending margin to view KPIs and charts for this month.
               </p>
             </div>
-            <button type="button" className="rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800" onClick={() => setEditingMonth(true)}>
+            <button type="button" className="rounded-full bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#052E16] transition hover:bg-[#34D399]" onClick={() => setEditingMonth(true)}>
               Set up month
             </button>
           </div>

@@ -98,7 +98,7 @@ export default function CustomSelect({
             width: coords.width,
             zIndex: 60,
           }}
-          className="max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-200/80"
+          className="max-h-60 overflow-y-auto rounded-2xl border border-[#1F2A38] bg-[#131A24] p-1.5 shadow-2xl shadow-black/50"
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -114,8 +114,8 @@ export default function CustomSelect({
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
                   active
-                    ? 'bg-indigo-50 font-semibold text-indigo-700'
-                    : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-[#0E2E24] font-semibold text-[#10B981]'
+                    : 'font-medium text-[#CBD5E1] hover:bg-[#18212E] hover:text-[#F8FAFC]'
                 }`}
               >
                 <span className="flex items-center gap-2 truncate">
@@ -123,7 +123,7 @@ export default function CustomSelect({
                   <span className="truncate">{opt.label}</span>
                 </span>
                 {active && (
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0 text-[#10B981]" aria-hidden="true">
                     <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
                   </svg>
                 )}
@@ -146,7 +146,7 @@ export default function CustomSelect({
           aria-expanded={open}
           aria-label={ariaLabel}
           onClick={toggle}
-          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-indigo-400 disabled:opacity-50 ${pillClassName}`}
+          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#10B981]/50 disabled:opacity-50 ${pillClassName}`}
         >
           <span>{selected?.label ?? value}</span>
           <svg
@@ -166,7 +166,7 @@ export default function CustomSelect({
   return (
     <div>
       {label && (
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
           {label}
         </span>
       )}
@@ -178,21 +178,21 @@ export default function CustomSelect({
         aria-expanded={open}
         aria-label={ariaLabel || label}
         onClick={toggle}
-        className={`relative flex h-10 w-full items-center justify-between rounded-xl border bg-white pl-3 pr-9 text-left text-sm shadow-sm outline-none transition ${
+        className={`relative flex h-10 w-full items-center justify-between rounded-xl border bg-[#131A24] pl-3 pr-9 text-left text-sm outline-none transition ${
           open
-            ? 'border-indigo-500 ring-4 ring-indigo-500/10'
-            : 'border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
+            ? 'border-[#10B981] ring-4 ring-[#10B981]/15'
+            : 'border-[#243142] hover:border-[#334155] focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15'
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
-        <span className={`flex items-center gap-2 truncate ${selected && selected.value !== '' ? 'font-medium text-slate-800' : 'text-slate-600'}`}>
+        <span className={`flex items-center gap-2 truncate ${selected && selected.value !== '' ? 'font-medium text-[#F8FAFC]' : 'text-[#94A3B8]'}`}>
           {selected?.dotClass && <span className={`h-2 w-2 shrink-0 rounded-full ${selected.dotClass}`} />}
           <span className="truncate">{selected?.label || placeholder}</span>
         </span>
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
-          className={`pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-transform ${
-            open ? 'rotate-180 text-indigo-500' : ''
+          className={`pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] transition-transform ${
+            open ? 'rotate-180 text-[#10B981]' : ''
           }`}
           aria-hidden="true"
         >

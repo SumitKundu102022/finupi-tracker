@@ -3,11 +3,12 @@
 @tailwind utilities;
 
 @layer components {
-  .input { @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10; }
-  .btn { @apply inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-medium transition disabled:opacity-50; }
-  .btn-primary { @apply btn bg-indigo-600 text-white hover:bg-indigo-700; }
-  .btn-ghost { @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-100; }
-  .card { @apply rounded-3xl border border-slate-200/75 bg-white p-5 shadow-sm shadow-slate-200/60; }
+  .input { @apply w-full rounded-xl border border-[#243142] bg-[#0F1620] px-3.5 py-2 text-sm text-[#F8FAFC] placeholder:text-[#64748B] outline-none transition focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15; }
+  .btn { @apply inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50; }
+  .btn-primary { @apply btn bg-[#10B981] text-[#052E16] hover:bg-[#34D399]; }
+  .btn-ghost { @apply btn border border-[#243142] bg-[#161E29] text-[#F8FAFC] hover:bg-[#1E293B]; }
+  .card { @apply rounded-3xl border border-[#1F2A38] bg-[#131A24] p-5 text-[#F8FAFC] shadow-lg shadow-black/25; }
+  .card-dark { @apply rounded-3xl border border-[#1F2A38] bg-[#131A24] p-5 text-[#F8FAFC] shadow-lg shadow-black/25; }
   .bg-stripes {
     background-image: repeating-linear-gradient(
       -45deg,
