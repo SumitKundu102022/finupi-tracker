@@ -19,15 +19,23 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val base = Config.url(applicationContext)
         val key = Config.key(applicationContext)
+        val pkg = inputData.getString("app_package").orEmpty()
+        val title = inputData.getString("title").orEmpty()
+        val body = inputData.getString("body").orEmpty()
+
+        val (fallbackAmt, fallbackType) = Config.extractPreviewAmountAndType("$title $body")
+        val fallbackLabel = title.ifBlank { body }.ifBlank { Config.appLabel(pkg) }
+
         if (base.isEmpty() || key.isEmpty()) {
             Config.recordSyncStatus(applicationContext, false, "Missing server URL or device key")
+            Config.appendForwardLog(applicationContext, pkg, fallbackLabel, fallbackAmt, fallbackType, "Failed", false)
             return@withContext Result.failure()
         }
 
         val json = JSONObject()
-            .put("app_package", inputData.getString("app_package").orEmpty())
-            .put("title", inputData.getString("title").orEmpty())
-            .put("body", inputData.getString("body").orEmpty())
+            .put("app_package", pkg)
+            .put("title", title)
+            .put("body", body)
             .put("received_at", inputData.getLong("received_at", System.currentTimeMillis()))
 
         var conn: HttpURLConnection? = null
@@ -49,25 +57,44 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
             when {
                 code in 200..299 -> {
-                    val status = runCatching { JSONObject(responseText).optString("status", "ok") }.getOrDefault("ok")
+                    val resJson = runCatching { JSONObject(responseText) }.getOrNull()
+                    val status = resJson?.optString("status", "ok") ?: "ok"
+                    val txn = resJson?.optJSONObject("transaction")
+                    val desc = txn?.optString("description")?.takeIf { it.isNotBlank() } ?: fallbackLabel
+                    val amt = txn?.optString("amount")?.toDoubleOrNull() ?: fallbackAmt
+                    val txnType = txn?.optString("transaction_type")?.takeIf { it.isNotBlank() } ?: fallbackType
+
                     Config.recordSyncStatus(applicationContext, true, "Notification $status ($code)")
+                    if (status == "created") {
+                        Config.appendForwardLog(applicationContext, pkg, desc, amt, txnType, "created", true)
+                    } else if (status == "ignored") {
+                        Config.appendForwardLog(applicationContext, pkg, desc, amt, txnType, "ignored", true)
+                    }
                     Result.success()
                 }
                 code == 429 || code >= 500 -> {
                     Config.recordSyncStatus(applicationContext, false, "Server busy ($code), retrying...")
+                    if (runAttemptCount >= 3) {
+                        Config.appendForwardLog(applicationContext, pkg, fallbackLabel, fallbackAmt, fallbackType, "Failed", false)
+                    }
                     Result.retry()
                 }
                 code == 401 -> {
                     Config.recordSyncStatus(applicationContext, false, "Device key invalid or revoked (401)")
+                    Config.appendForwardLog(applicationContext, pkg, fallbackLabel, fallbackAmt, fallbackType, "Failed", false)
                     Result.failure()
                 }
                 else -> {
                     Config.recordSyncStatus(applicationContext, false, "Rejected ($code)")
+                    Config.appendForwardLog(applicationContext, pkg, fallbackLabel, fallbackAmt, fallbackType, "Failed", false)
                     Result.failure()
                 }
             }
         } catch (e: IOException) {
             Config.recordSyncStatus(applicationContext, false, "Network error (${e.javaClass.simpleName}), retrying...")
+            if (runAttemptCount >= 3) {
+                Config.appendForwardLog(applicationContext, pkg, fallbackLabel, fallbackAmt, fallbackType, "Failed", false)
+            }
             Result.retry()
         } finally {
             conn?.disconnect()

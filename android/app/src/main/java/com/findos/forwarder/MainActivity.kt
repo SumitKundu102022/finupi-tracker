@@ -1,14 +1,25 @@
 package com.findos.forwarder
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -17,10 +28,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.doAfterTextChanged
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CoroutineScope
@@ -37,13 +49,68 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var testJob: Job? = null
+    private var activeTab = 0 // 0 = Setup, 1 = Forwarded
+    private var keyVisible = false
 
+    // Palette matching the dark FlutterFlow FinDos design
+    private val cBg = Color.parseColor("#0B1018")
+    private val cCard = Color.parseColor("#131A24")
+    private val cInputBg = Color.parseColor("#0F1620")
+    private val cIconBox = Color.parseColor("#18212E")
+    private val cBorder = Color.parseColor("#1F2A38")
+    private val cInputBorder = Color.parseColor("#243142")
+    private val cEmerald = Color.parseColor("#10B981")
+    private val cEmeraldMuted = Color.parseColor("#124E3B")
+    private val cEmeraldDarkText = Color.parseColor("#052E16")
+    private val cEmeraldBadgeBg = Color.parseColor("#0E2E24")
+    private val cRed = Color.parseColor("#EF4444")
+    private val cRedText = Color.parseColor("#F87171")
+    private val cRedBg = Color.parseColor("#2A161B")
+    private val cRedBorder = Color.parseColor("#4C1D24")
+    private val cAmber = Color.parseColor("#F59E0B")
+    private val cAmberBg = Color.parseColor("#282112")
+    private val cTextPrimary = Color.parseColor("#F8FAFC")
+    private val cTextSecondary = Color.parseColor("#94A3B8")
+    private val cTextMuted = Color.parseColor("#64748B")
+    private val cBtnDark = Color.parseColor("#161E29")
+
+    // Views updated dynamically
+    private lateinit var setupScroll: ScrollView
+    private lateinit var forwardedScroll: ScrollView
+    private lateinit var forwardedList: LinearLayout
+    private lateinit var forwardedEmpty: TextView
+    private lateinit var clearHistoryBtn: TextView
+    private lateinit var moneyInText: TextView
+    private lateinit var moneyOutText: TextView
+
+    private lateinit var actionBadge: TextView
+    private lateinit var connDot: View
+    private lateinit var connValue: TextView
+    private lateinit var lastFwdValue: TextView
+    private lateinit var lastFwdSub: TextView
+    private lateinit var todayValue: TextView
+
+    private lateinit var bellIconBox: FrameLayout
+    private lateinit var bellIconImg: ImageView
     private lateinit var permBadge: TextView
-    private lateinit var syncStatusText: TextView
+    private lateinit var grantBtn: LinearLayout
+    private lateinit var grantBtnText: TextView
+
+    private lateinit var urlInput: EditText
+    private lateinit var keyInput: EditText
+    private lateinit var keyEyeImg: ImageView
+    private lateinit var testBtn: LinearLayout
+    private lateinit var testBtnText: TextView
+    private lateinit var saveBtn: LinearLayout
+    private lateinit var saveBtnText: TextView
     private lateinit var testResultText: TextView
-    private lateinit var urlInput: TextInputEditText
-    private lateinit var keyInput: TextInputEditText
-    private lateinit var testButton: MaterialButton
+
+    private lateinit var tabSetupIndicator: View
+    private lateinit var tabSetupIcon: ImageView
+    private lateinit var tabSetupText: TextView
+    private lateinit var tabFwdIndicator: View
+    private lateinit var tabFwdIcon: ImageView
+    private lateinit var tabFwdText: TextView
 
     private val qrLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents ?: return@registerForActivityResult
@@ -58,8 +125,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        runOnUiThread {
+            refreshStatus()
+            refreshForwardedList()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        window.setBackgroundDrawable(ColorDrawable(cBg))
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = cBg
+        window.navigationBarColor = cBg
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         buildUi()
         handlePairingIntent(intent)
     }
@@ -72,7 +154,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSharedPreferences("findos_forwarder", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(prefsListener)
         refreshStatus()
+        refreshForwardedList()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        getSharedPreferences("findos_forwarder", Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(prefsListener)
     }
 
     override fun onDestroy() {
@@ -80,183 +171,1017 @@ class MainActivity : AppCompatActivity() {
         uiScope.cancel()
     }
 
-    private fun buildUi() {
-        val dp = resources.displayMetrics.density
-        val pad = (16 * dp).toInt()
-        val gap = (12 * dp).toInt()
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dpF(v: Float): Float = v * resources.displayMetrics.density
 
+    private fun roundedBox(
+        fillColor: Int,
+        radiusDp: Float,
+        strokeColor: Int? = null,
+        strokeDp: Int = 1,
+    ): GradientDrawable = GradientDrawable().apply {
+        setColor(fillColor)
+        cornerRadius = dpF(radiusDp)
+        if (strokeColor != null) setStroke(dp(strokeDp), strokeColor)
+    }
+
+    private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(cBg)
         }
 
-        val title = TextView(this).apply {
-            text = "FinDos"
-            textSize = 26f
-            setTextColor(Color.parseColor("#0F172A"))
+        val contentFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            )
         }
-        val subtitle = TextView(this).apply {
-            text = "Automatic UPI & bank notification forwarder"
-            textSize = 14f
-            setTextColor(Color.parseColor("#475569"))
-            setPadding(0, (4 * dp).toInt(), 0, gap)
-        }
-        root.addView(title)
-        root.addView(subtitle)
 
-        // Status & Permissions Card
-        val statusCard = makeCard(dp)
-        val statusBody = LinearLayout(this).apply {
+        setupScroll = buildSetupTab()
+        forwardedScroll = buildForwardedTab().apply { visibility = View.GONE }
+
+        contentFrame.addView(setupScroll)
+        contentFrame.addView(forwardedScroll)
+        root.addView(contentFrame)
+
+        val navWrapper = buildBottomNav()
+        root.addView(navWrapper)
+
+        // Apply safe-area insets so status bar & bottom navigation bar never clip or misalign
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            contentFrame.setPadding(0, bars.top, 0, 0)
+            navWrapper.setPadding(0, 0, 0, bars.bottom)
+            insets
+        }
+
+        setContentView(root)
+        updateTabVisuals()
+        updateButtonStates()
+    }
+
+    private fun buildSetupTab(): ScrollView {
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(dp(16), dp(14), dp(16), dp(24))
         }
-        val permRow = LinearLayout(this).apply {
+
+        // 1. Header
+        container.addView(
+            TextView(this).apply {
+                text = "FinDos"
+                textSize = 22f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+
+        // 2. Service Banner Row (Rupee brand icon + subtitle + Action needed pill)
+        val bannerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        val brandBadge = FrameLayout(this).apply {
+            background = roundedBox(cEmerald, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_rupee)
+                    setColorFilter(cEmeraldDarkText)
+                    val p = dp(7)
+                    setPadding(p, p, p, p)
+                },
+            )
+        }
+        val bannerLabel = TextView(this).apply {
+            text = "UPI & Bank Notification Sync"
+            textSize = 13f
+            setTextColor(cTextSecondary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+                marginEnd = dp(8)
+            }
+        }
+        actionBadge = TextView(this).apply {
+            text = "Action needed"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        bannerRow.addView(brandBadge)
+        bannerRow.addView(bannerLabel)
+        bannerRow.addView(actionBadge)
+        container.addView(bannerRow)
+
+        // 3. Connection Status Card
+        val statusCard = makeCard()
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(16), dp(16), dp(14))
+        }
+
+        val col1 = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f)
+        }
+        col1.addView(mutedLabel("Connection"))
+        val connRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        connDot = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) }
+        }
+        connValue = TextView(this).apply {
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+        }
+        connRow.addView(connDot)
+        connRow.addView(connValue)
+        col1.addView(connRow)
+
+        val col2 = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f)
+        }
+        col2.addView(mutedLabel("Last forwarded"))
+        lastFwdValue = TextView(this).apply {
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+            setPadding(0, dp(4), 0, 0)
+        }
+        lastFwdSub = TextView(this).apply {
+            textSize = 11f
+            setTextColor(cTextMuted)
+        }
+        col2.addView(lastFwdValue)
+        col2.addView(lastFwdSub)
+
+        val col3 = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+        }
+        col3.addView(mutedLabel("Today"))
+        todayValue = TextView(this).apply {
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+            setPadding(0, dp(4), 0, 0)
+        }
+        val todaySub = TextView(this).apply {
+            text = "forwarded"
+            textSize = 11f
+            setTextColor(cTextMuted)
+        }
+        col3.addView(todayValue)
+        col3.addView(todaySub)
+
+        metricsRow.addView(col1)
+        metricsRow.addView(col2)
+        metricsRow.addView(col3)
+        statusCard.addView(metricsRow)
+        statusCard.addView(hairlineDivider())
+        statusCard.addView(
+            TextView(this).apply {
+                text = "GPay · SuperPay · PhonePe · Bank SMS"
+                textSize = 12f
+                setTextColor(cTextMuted)
+                setPadding(dp(16), dp(11), dp(16), dp(12))
+            },
+        )
+        container.addView(statusCard, spaceBottom(20))
+
+        // 4. Step 1 · Permissions
+        container.addView(sectionHeader("1", "Step 1 · Permissions"), spaceBottom(10))
+
+        val permCard = makeCard()
+        val notifBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        val notifTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val permLabel = TextView(this).apply {
-            text = "Notification access"
-            textSize = 15f
-            setTextColor(Color.parseColor("#0F172A"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        bellIconBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
         }
+        bellIconImg = ImageView(this).apply {
+            setImageResource(R.drawable.ic_bell)
+            val p = dp(9)
+            setPadding(p, p, p, p)
+        }
+        bellIconBox.addView(bellIconImg)
+
+        val notifLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
+        }
+        notifLabels.addView(
+            TextView(this).apply {
+                text = "Notification access"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+        notifLabels.addView(
+            TextView(this).apply {
+                text = "Lets FinDos read UPI and bank alerts"
+                textSize = 12f
+                setTextColor(cTextMuted)
+            },
+        )
         permBadge = TextView(this).apply {
-            textSize = 12f
-            setPadding((10 * dp).toInt(), (4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt())
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        permRow.addView(permLabel)
-        permRow.addView(permBadge)
-        statusBody.addView(permRow)
+        notifTop.addView(bellIconBox)
+        notifTop.addView(notifLabels)
+        notifTop.addView(permBadge)
+        notifBlock.addView(notifTop)
 
-        syncStatusText = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.parseColor("#475569"))
-            setPadding(0, (8 * dp).toInt(), 0, gap)
+        grantBtnText = TextView(this).apply {
+            text = "Grant access"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cEmeraldDarkText)
         }
-        statusBody.addView(syncStatusText)
-
-        val accessBtn = MaterialButton(this).apply {
-            text = "Grant notification access"
+        grantBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBox(cEmerald, 12f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(14)
+            }
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_bell)
+                    setColorFilter(cEmeraldDarkText)
+                    layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) }
+                },
+            )
+            addView(grantBtnText)
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
-        val batteryBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Battery optimization settings"
+        notifBlock.addView(grantBtn)
+        permCard.addView(notifBlock)
+        permCard.addView(hairlineDivider())
+
+        val batteryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setOnClickListener { openBatterySettings() }
         }
-        statusBody.addView(accessBtn)
-        statusBody.addView(batteryBtn)
-        statusCard.addView(statusBody)
-        root.addView(statusCard, cardLayoutParams(gap))
-
-        // Pairing & Configuration Card
-        val configCard = makeCard(dp)
-        val configBody = LinearLayout(this).apply {
+        val batIconBox = FrameLayout(this).apply {
+            background = roundedBox(cAmberBg, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_battery)
+                    setColorFilter(cAmber)
+                    val p = dp(9)
+                    setPadding(p, p, p, p)
+                },
+            )
+        }
+        val batLabels = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
         }
-        val pairHeading = TextView(this).apply {
-            text = "Server & Device Key"
-            textSize = 16f
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(0, 0, 0, (8 * dp).toInt())
-        }
-        configBody.addView(pairHeading)
+        batLabels.addView(
+            TextView(this).apply {
+                text = "Battery optimization"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+        batLabels.addView(
+            TextView(this).apply {
+                text = "Prevents Android from pausing background sync"
+                textSize = 12f
+                setTextColor(cTextMuted)
+            },
+        )
+        batteryRow.addView(batIconBox)
+        batteryRow.addView(batLabels)
+        batteryRow.addView(
+            TextView(this).apply {
+                text = "Configure ›"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+        permCard.addView(batteryRow)
+        container.addView(permCard, spaceBottom(20))
 
-        val scanBtn = MaterialButton(this).apply {
-            text = "Scan QR Code from Dashboard"
+        // 5. Step 2 · Connect dashboard
+        container.addView(sectionHeader("2", "Step 2 · Connect dashboard"), spaceBottom(10))
+
+        val connectCard = makeCard().apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+
+        val scanBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBox(cEmerald, 12f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46))
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_qr)
+                    setColorFilter(cEmeraldDarkText)
+                    layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) }
+                },
+            )
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "Scan QR code from dashboard"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(cEmeraldDarkText)
+                },
+            )
             setOnClickListener { startQrFlow() }
         }
-        configBody.addView(scanBtn)
+        connectCard.addView(scanBtn)
 
-        val urlLayout = TextInputLayout(this).apply {
-            hint = "Server URL (e.g. https://your-api.onrender.com)"
-            setPadding(0, (8 * dp).toInt(), 0, 0)
+        val orRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(16), 0, dp(14))
         }
-        urlInput = TextInputEditText(this).apply {
+        orRow.addView(View(this).apply {
+            setBackgroundColor(cBorder)
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+        })
+        orRow.addView(TextView(this).apply {
+            text = "or enter manually"
+            textSize = 12f
+            setTextColor(cTextMuted)
+            setPadding(dp(10), 0, dp(10), 0)
+        })
+        orRow.addView(View(this).apply {
+            setBackgroundColor(cBorder)
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+        })
+        connectCard.addView(orRow)
+
+        connectCard.addView(fieldLabel("Server URL"))
+        urlInput = EditText(this).apply {
+            hint = "https://your-api.onrender.com"
+            setHintTextColor(cTextMuted)
+            setTextColor(cTextPrimary)
+            textSize = 13.5f
+            background = null
+            isSingleLine = true
+            minHeight = dp(40)
+            gravity = Gravity.CENTER_VERTICAL
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(Config.url(this@MainActivity))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            doAfterTextChanged { updateButtonStates() }
         }
-        urlLayout.addView(urlInput)
-        configBody.addView(urlLayout)
+        connectCard.addView(
+            makeInputBox(
+                leftIconRes = R.drawable.ic_globe,
+                editText = urlInput,
+                rightExtra = null,
+                onPaste = { pasteInto(urlInput, "Pasted Server URL") },
+            ),
+            spaceBottom(12),
+        )
 
-        val keyLayout = TextInputLayout(this).apply {
-            hint = "Device Key (upik_...)"
-            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-            setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
-        }
-        keyInput = TextInputEditText(this).apply {
+        connectCard.addView(fieldLabel("Device key"))
+        keyInput = EditText(this).apply {
+            hint = "upik_..."
+            setHintTextColor(cTextMuted)
+            setTextColor(cTextPrimary)
+            textSize = 13.5f
+            background = null
+            isSingleLine = true
+            minHeight = dp(40)
+            gravity = Gravity.CENTER_VERTICAL
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(Config.key(this@MainActivity))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            doAfterTextChanged { updateButtonStates() }
         }
-        keyLayout.addView(keyInput)
-        configBody.addView(keyLayout)
+        keyEyeImg = ImageView(this).apply {
+            setImageResource(R.drawable.ic_eye)
+            setColorFilter(cTextSecondary)
+            val p = dp(8)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            setOnClickListener { toggleKeyVisibility() }
+        }
+        connectCard.addView(
+            makeInputBox(
+                leftIconRes = R.drawable.ic_key,
+                editText = keyInput,
+                rightExtra = keyEyeImg,
+                onPaste = { pasteInto(keyInput, "Pasted device key") },
+            ),
+            spaceBottom(16),
+        )
 
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val saveBtn = MaterialButton(this).apply {
-            text = "Save"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = (6 * dp).toInt()
-            }
-            setOnClickListener { saveInputs(showToast = true) }
-        }
-        testButton = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        testBtnText = TextView(this).apply {
             text = "Test connection"
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = (6 * dp).toInt()
-            }
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextMuted)
+        }
+        testBtn = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = roundedBox(cBtnDark, 12f, cInputBorder)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            addView(testBtnText)
             setOnClickListener { runConnectionTest() }
         }
+
+        saveBtnText = TextView(this).apply {
+            text = "Save"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cEmeraldDarkText)
+        }
+        saveBtn = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = roundedBox(cEmeraldMuted, 12f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+            addView(saveBtnText)
+            setOnClickListener { saveInputs(showToast = true) }
+        }
+
+        btnRow.addView(testBtn)
         btnRow.addView(saveBtn)
-        btnRow.addView(testButton)
-        configBody.addView(btnRow)
+        connectCard.addView(btnRow)
 
         testResultText = TextView(this).apply {
+            textSize = 12.5f
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, 0)
+        }
+        connectCard.addView(testResultText)
+        container.addView(connectCard, spaceBottom(14))
+
+        // 6. Bottom Privacy Notice Card
+        val privacyCard = makeCard().apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        privacyCard.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_shield_check)
+                setColorFilter(cEmerald)
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                    topMargin = dp(2)
+                    marginEnd = dp(12)
+                }
+            },
+        )
+        val privBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        privBody.addView(
+            TextView(this).apply {
+                text = "Private by design"
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+        privBody.addView(
+            TextView(this).apply {
+                text = "OTP and PIN alerts are filtered on this phone and never leave it. Only UPI and bank transaction alerts are synced."
+                textSize = 12f
+                setTextColor(cTextSecondary)
+                setPadding(0, dp(3), 0, 0)
+            },
+        )
+        privacyCard.addView(privBody)
+        container.addView(privacyCard)
+
+        return ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(container)
+        }
+    }
+
+    private fun buildForwardedTab(): ScrollView {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(24))
+        }
+
+        // Header
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+        headerRow.addView(
+            TextView(this).apply {
+                text = "Forwarded"
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            },
+        )
+        clearHistoryBtn = TextView(this).apply {
+            text = "Clear"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextSecondary)
+            setPadding(dp(10), dp(4), dp(4), dp(4))
+            visibility = View.GONE
+            setOnClickListener {
+                Config.clearForwardLogs(this@MainActivity)
+                refreshForwardedList()
+            }
+        }
+        headerRow.addView(clearHistoryBtn)
+        container.addView(headerRow)
+
+        // Money In | Money Out Summary Card (matches screenshot 2)
+        val summaryCard = makeCard().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+
+        val inCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        inCol.addView(mutedLabel("Money In"))
+        moneyInText = TextView(this).apply {
+            text = "₹0.00"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cEmerald)
+            setPadding(0, dp(4), 0, 0)
+        }
+        inCol.addView(moneyInText)
+
+        val verticalSep = View(this).apply {
+            setBackgroundColor(cBorder)
+            layoutParams = LinearLayout.LayoutParams(dp(1), dp(40)).apply {
+                marginStart = dp(12)
+                marginEnd = dp(16)
+            }
+        }
+
+        val outCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        outCol.addView(mutedLabel("Money out"))
+        moneyOutText = TextView(this).apply {
+            text = "₹0.00"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+            setPadding(0, dp(4), 0, 0)
+        }
+        outCol.addView(moneyOutText)
+
+        summaryCard.addView(inCol)
+        summaryCard.addView(verticalSep)
+        summaryCard.addView(outCol)
+        container.addView(summaryCard, spaceBottom(10))
+
+        forwardedEmpty = TextView(this).apply {
+            text = "No alerts forwarded yet. Once notification access is granted, UPI and bank alerts show up here."
             textSize = 13f
-            setPadding(0, (8 * dp).toInt(), 0, 0)
+            setTextColor(cTextMuted)
+            setPadding(dp(2), dp(8), dp(2), 0)
         }
-        configBody.addView(testResultText)
+        container.addView(forwardedEmpty)
 
-        configCard.addView(configBody)
-        root.addView(configCard, cardLayoutParams(gap))
-
-        val footer = TextView(this).apply {
-            text = "FinDos filters OTP/PIN alerts on-device before syncing UPI and bank SMS alerts."
-            textSize = 12f
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), pad)
+        forwardedList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        root.addView(footer)
+        container.addView(forwardedList)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        return ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(container)
+        }
     }
 
-    private fun makeCard(dp: Float): MaterialCardView = MaterialCardView(this).apply {
-        radius = 16 * dp
-        cardElevation = 1 * dp
-        strokeWidth = (1 * dp).toInt()
-        strokeColor = Color.parseColor("#E2E8F0")
-        setCardBackgroundColor(Color.WHITE)
+    private fun buildBottomNav(): LinearLayout {
+        val navWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(cBg)
+        }
+        navWrapper.addView(hairlineDivider())
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64))
+        }
+
+        // Tab 0: Setup (FrameLayout keeps indicator top-aligned & icon+label perfectly centered)
+        val tab0 = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            setOnClickListener {
+                activeTab = 0
+                updateTabVisuals()
+            }
+        }
+        tabSetupIndicator = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(28), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        }
+        val tab0Stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+        tabSetupIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_shield_check)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+        }
+        tabSetupText = TextView(this).apply {
+            text = "Setup"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        }
+        tab0Stack.addView(tabSetupIcon)
+        tab0Stack.addView(tabSetupText)
+        tab0.addView(tabSetupIndicator)
+        tab0.addView(tab0Stack)
+
+        // Tab 1: Forwarded
+        val tab1 = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            setOnClickListener {
+                activeTab = 1
+                refreshForwardedList()
+                updateTabVisuals()
+            }
+        }
+        tabFwdIndicator = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(28), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        }
+        val tab1Stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+        tabFwdIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_history)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+        }
+        tabFwdText = TextView(this).apply {
+            text = "Forwarded"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        }
+        tab1Stack.addView(tabFwdIcon)
+        tab1Stack.addView(tabFwdText)
+        tab1.addView(tabFwdIndicator)
+        tab1.addView(tab1Stack)
+
+        bar.addView(tab0)
+        bar.addView(tab1)
+        navWrapper.addView(bar)
+        return navWrapper
     }
 
-    private fun cardLayoutParams(bottomMargin: Int) =
+    private fun updateTabVisuals() {
+        val setupActive = activeTab == 0
+        setupScroll.visibility = if (setupActive) View.VISIBLE else View.GONE
+        forwardedScroll.visibility = if (setupActive) View.GONE else View.VISIBLE
+
+        tabSetupIndicator.setBackgroundColor(if (setupActive) cEmerald else Color.TRANSPARENT)
+        tabSetupIcon.setColorFilter(if (setupActive) cEmerald else cTextMuted)
+        tabSetupText.setTextColor(if (setupActive) cEmerald else cTextMuted)
+
+        tabFwdIndicator.setBackgroundColor(if (!setupActive) cEmerald else Color.TRANSPARENT)
+        tabFwdIcon.setColorFilter(if (!setupActive) cEmerald else cTextMuted)
+        tabFwdText.setTextColor(if (!setupActive) cEmerald else cTextMuted)
+    }
+
+    private fun makeCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundedBox(cCard, 16f, cBorder)
+    }
+
+    private fun hairlineDivider(): View = View(this).apply {
+        setBackgroundColor(cBorder)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+    }
+
+    private fun spaceBottom(bottomDp: Int): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            this.bottomMargin = bottomMargin
+            bottomMargin = dp(bottomDp)
         }
+
+    private fun mutedLabel(textStr: String): TextView = TextView(this).apply {
+        text = textStr
+        textSize = 11.5f
+        setTextColor(cTextMuted)
+    }
+
+    private fun fieldLabel(textStr: String): TextView = TextView(this).apply {
+        text = textStr
+        textSize = 12.5f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(Color.parseColor("#CBD5E1"))
+        setPadding(0, 0, 0, dp(6))
+    }
+
+    private fun sectionHeader(num: String, label: String): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(
+            TextView(this@MainActivity).apply {
+                text = num
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextSecondary)
+                gravity = Gravity.CENTER
+                background = roundedBox(Color.parseColor("#1E293B"), 99f)
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) }
+            },
+        )
+        addView(
+            TextView(this@MainActivity).apply {
+                text = label
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+    }
+
+    private fun makeInputBox(
+        leftIconRes: Int,
+        editText: EditText,
+        rightExtra: View?,
+        onPaste: () -> Unit,
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = roundedBox(cInputBg, 12f, cInputBorder)
+        setPadding(dp(12), dp(4), dp(8), dp(4))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48))
+
+        addView(
+            ImageView(this@MainActivity).apply {
+                setImageResource(leftIconRes)
+                setColorFilter(cTextMuted)
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10) }
+            },
+        )
+        addView(editText)
+        if (rightExtra != null) addView(rightExtra)
+        addView(
+            ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_paste)
+                setColorFilter(cTextSecondary)
+                val p = dp(8)
+                setPadding(p, p, p, p)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                contentDescription = "Paste from clipboard"
+                setOnClickListener { onPaste() }
+            },
+        )
+    }
+
+    private fun pasteInto(target: EditText, label: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (clip.isEmpty()) {
+            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            return
+        }
+        target.setText(clip)
+        target.setSelection(clip.length)
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleKeyVisibility() {
+        keyVisible = !keyVisible
+        val sel = keyInput.selectionEnd.coerceAtLeast(0)
+        keyInput.inputType = if (keyVisible) {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        } else {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        keyInput.setSelection(sel.coerceAtMost(keyInput.text?.length ?: 0))
+        keyEyeImg.setImageResource(if (keyVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
+    }
+
+    private fun updateButtonStates() {
+        val u = urlInput.text?.toString().orEmpty().trim()
+        val k = keyInput.text?.toString().orEmpty().trim()
+        val ready = (u.startsWith("https://") || u.startsWith("http://")) && k.startsWith("upik_")
+
+        saveBtn.background = roundedBox(if (ready) cEmerald else cEmeraldMuted, 12f)
+        saveBtnText.setTextColor(if (ready) cEmeraldDarkText else Color.parseColor("#042316"))
+        testBtnText.setTextColor(if (ready) cTextPrimary else cTextMuted)
+    }
 
     private fun refreshStatus() {
         val granted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val configured = Config.isConfigured(this)
+        val active = granted && configured
+
         if (granted) {
+            bellIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
+            bellIconImg.setColorFilter(cEmerald)
             permBadge.text = "Granted"
-            permBadge.setTextColor(Color.parseColor("#047857"))
-            permBadge.setBackgroundColor(Color.parseColor("#D1FAE5"))
+            permBadge.setTextColor(cEmerald)
+            permBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            grantBtnText.text = "Manage notification access"
         } else {
+            bellIconBox.background = roundedBox(cRedBg, 10f)
+            bellIconImg.setColorFilter(cRed)
             permBadge.text = "Not granted"
-            permBadge.setTextColor(Color.parseColor("#B91C1C"))
-            permBadge.setBackgroundColor(Color.parseColor("#FEE2E2"))
+            permBadge.setTextColor(cRedText)
+            permBadge.background = roundedBox(cRedBg, 99f, cRedBorder)
+            grantBtnText.text = "Grant access"
         }
-        syncStatusText.text = "Last sync: ${Config.lastSyncStatus(this)}"
+
+        if (active) {
+            actionBadge.text = "Sync ready"
+            actionBadge.setTextColor(cEmerald)
+            actionBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            connDot.background = roundedBox(cEmerald, 99f)
+            connValue.text = "Active"
+        } else {
+            actionBadge.text = "Action needed"
+            actionBadge.setTextColor(cRedText)
+            actionBadge.background = roundedBox(cRedBg, 99f, cRedBorder)
+            connDot.background = roundedBox(cAmber, 99f)
+            connValue.text = "Paused"
+        }
+
+        val (lastRel, lastApp) = Config.lastForwardedSummary(this)
+        lastFwdValue.text = lastRel
+        lastFwdSub.text = lastApp
+        todayValue.text = Config.todayForwardCount(this).toString()
+    }
+
+    private fun refreshForwardedList() {
+        val logs = Config.forwardLogs(this)
+
+        var totalIn = 0.0
+        var totalOut = 0.0
+        for (item in logs) {
+            if (item.ok && item.status == "created" && item.amount != null) {
+                if (item.txnType == "CREDITED") totalIn += item.amount
+                else if (item.txnType == "DEBITED") totalOut += item.amount
+            }
+        }
+        moneyInText.text = Config.formatInr(totalIn)
+        moneyOutText.text = Config.formatInr(totalOut)
+
+        forwardedList.removeAllViews()
+        if (logs.isEmpty()) {
+            forwardedEmpty.visibility = View.VISIBLE
+            clearHistoryBtn.visibility = View.GONE
+            return
+        }
+        forwardedEmpty.visibility = View.GONE
+        clearHistoryBtn.visibility = View.VISIBLE
+
+        for ((index, item) in logs.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(14), dp(2), dp(14))
+            }
+
+            // Left icon box (phone for UPI app, message bubble for Bank SMS, shield for Filtered OTP)
+            val iconRes = when {
+                item.status == "Filtered" -> R.drawable.ic_shield_check
+                item.isSms -> R.drawable.ic_sms
+                else -> R.drawable.ic_phone
+            }
+            val iconBox = FrameLayout(this).apply {
+                background = roundedBox(cIconBox, 10f, cBorder)
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                addView(
+                    ImageView(this@MainActivity).apply {
+                        setImageResource(iconRes)
+                        setColorFilter(cTextSecondary)
+                        val p = dp(9)
+                        setPadding(p, p, p, p)
+                    },
+                )
+            }
+            row.addView(iconBox)
+
+            // Middle: Title + "App · Today, 11:43"
+            val mid = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(10)
+                }
+            }
+            mid.addView(
+                TextView(this).apply {
+                    text = item.displayTitle
+                    textSize = 14.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(cTextPrimary)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            val subText = "${item.appLabel} · ${Config.formatLogTimestamp(item.timestampMs)}"
+            mid.addView(
+                TextView(this).apply {
+                    text = subText
+                    textSize = 12f
+                    setTextColor(cTextMuted)
+                    setPadding(0, dp(2), 0, 0)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            row.addView(mid)
+
+            // Right: Amount (+₹... / -₹...) + optional Failed / Filtered / Ignored pill
+            val right = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
+            }
+            if (item.amount != null) {
+                val isCredit = item.txnType == "CREDITED"
+                val sign = if (isCredit) "+" else if (item.txnType == "DEBITED") "-" else ""
+                right.addView(
+                    TextView(this).apply {
+                        text = "$sign${Config.formatInr(item.amount)}"
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(if (isCredit) cEmerald else cTextPrimary)
+                    },
+                )
+            }
+            if (item.status == "Failed" || item.status == "Filtered" || item.status == "ignored") {
+                val isFail = item.status == "Failed"
+                val badgeLabel = if (item.status == "ignored") "Ignored" else item.status
+                val pill = TextView(this).apply {
+                    text = badgeLabel
+                    textSize = 10.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (isFail) cRedText else cTextSecondary)
+                    background = roundedBox(
+                        if (isFail) cRedBg else cIconBox,
+                        99f,
+                        if (isFail) cRedBorder else cBorder,
+                    )
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                }
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (item.amount != null) topMargin = dp(4)
+                }
+                right.addView(pill, lp)
+            }
+            row.addView(right)
+
+            forwardedList.addView(row)
+            if (index < logs.lastIndex) {
+                forwardedList.addView(hairlineDivider())
+            }
+        }
     }
 
     private fun startQrFlow() {
@@ -291,9 +1216,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val (url, key) = parsed
+        activeTab = 0
+        updateTabVisuals()
         urlInput.setText(url)
         keyInput.setText(key)
         Config.save(this, url, key)
+        updateButtonStates()
+        refreshStatus()
         Toast.makeText(this, "Paired! Verifying connection…", Toast.LENGTH_SHORT).show()
         runConnectionTest()
     }
@@ -301,20 +1230,22 @@ class MainActivity : AppCompatActivity() {
     private fun saveInputs(showToast: Boolean): Pair<String, String>? {
         val url = urlInput.text?.toString().orEmpty().trim().trimEnd('/')
         val key = keyInput.text?.toString().orEmpty().trim()
+        testResultText.visibility = View.VISIBLE
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            testResultText.setTextColor(Color.parseColor("#B91C1C"))
+            testResultText.setTextColor(cRedText)
             testResultText.text = "Enter a valid Server URL starting with https:// (or http:// in debug)."
             return null
         }
         if (!key.startsWith("upik_")) {
-            testResultText.setTextColor(Color.parseColor("#B91C1C"))
+            testResultText.setTextColor(cRedText)
             testResultText.text = "Device key must start with upik_"
             return null
         }
         Config.save(this, url, key)
+        refreshStatus()
         if (showToast) {
             Toast.makeText(this, "Saved configuration", Toast.LENGTH_SHORT).show()
-            testResultText.setTextColor(Color.parseColor("#047857"))
+            testResultText.setTextColor(cEmerald)
             testResultText.text = "Saved locally."
         }
         return url to key
@@ -325,14 +1256,15 @@ class MainActivity : AppCompatActivity() {
         val (base, key) = pair
 
         testJob?.cancel()
-        testButton.isEnabled = false
-        testResultText.setTextColor(Color.parseColor("#475569"))
+        testBtn.isEnabled = false
+        testResultText.visibility = View.VISIBLE
+        testResultText.setTextColor(cTextSecondary)
         testResultText.text = "Connecting… (Render free tier can take up to 45s to wake up)"
 
         testJob = uiScope.launch {
             val (ok, message) = withContext(Dispatchers.IO) { pingServer(base, key) }
-            testButton.isEnabled = true
-            testResultText.setTextColor(Color.parseColor(if (ok) "#047857" else "#B91C1C"))
+            testBtn.isEnabled = true
+            testResultText.setTextColor(if (ok) cEmerald else cRedText)
             testResultText.text = message
             Config.recordSyncStatus(this@MainActivity, ok, message)
             refreshStatus()
