@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -17,6 +18,8 @@ import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -51,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private var testJob: Job? = null
     private var activeTab = 0 // 0 = Setup, 1 = Forwarded
     private var keyVisible = false
+    private var splashOverlay: View? = null
 
     // Palette matching the dark FlutterFlow FinDos design
     private val cBg = Color.parseColor("#0B1018")
@@ -133,7 +137,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.setBackgroundDrawable(ColorDrawable(cBg))
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = cBg
@@ -142,7 +145,9 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
-        buildUi()
+        val showSplash = savedInstanceState == null && intent?.data == null
+        buildUi(showSplash)
+        window.setBackgroundDrawable(ColorDrawable(cBg))
         handlePairingIntent(intent)
     }
 
@@ -167,6 +172,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        splashOverlay?.animate()?.cancel()
+        splashOverlay = null
         super.onDestroy()
         uiScope.cancel()
     }
@@ -185,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         if (strokeColor != null) setStroke(dp(strokeDp), strokeColor)
     }
 
-    private fun buildUi() {
+    private fun buildUi(showSplash: Boolean) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cBg)
@@ -209,17 +216,118 @@ class MainActivity : AppCompatActivity() {
         val navWrapper = buildBottomNav()
         root.addView(navWrapper)
 
+        val outerRoot = FrameLayout(this).apply {
+            setBackgroundColor(cBg)
+        }
+        outerRoot.addView(
+            root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        if (showSplash) {
+            val splash = buildSplashOverlay()
+            splashOverlay = splash
+            outerRoot.addView(
+                splash,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            splash.postDelayed(
+                {
+                    if (!isFinishing && !isDestroyed) {
+                        splash.animate()
+                            .alpha(0f)
+                            .setDuration(260L)
+                            .setInterpolator(DecelerateInterpolator())
+                            .withEndAction {
+                                (splash.parent as? ViewGroup)?.removeView(splash)
+                                if (splashOverlay === splash) splashOverlay = null
+                            }
+                            .start()
+                    }
+                },
+                900L,
+            )
+        }
+
         // Apply safe-area insets so status bar & bottom navigation bar never clip or misalign
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(outerRoot) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             contentFrame.setPadding(0, bars.top, 0, 0)
             navWrapper.setPadding(0, 0, 0, bars.bottom)
             insets
         }
 
-        setContentView(root)
+        setContentView(outerRoot)
         updateTabVisuals()
         updateButtonStates()
+    }
+
+    private fun buildSplashOverlay(): View {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(cBg)
+            isClickable = true
+            isFocusable = true
+        }
+
+        val centerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            )
+        }
+
+        val logoBadge = FrameLayout(this).apply {
+            background = roundedBox(cEmeraldBadgeBg, 22f, cEmeraldMuted, 1)
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(18)
+            }
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_rupee)
+                    imageTintList = ColorStateList.valueOf(cEmerald)
+                    layoutParams = FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER)
+                },
+            )
+        }
+        centerBox.addView(logoBadge)
+
+        centerBox.addView(
+            TextView(this).apply {
+                text = "FinDos"
+                textSize = 26f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+                gravity = Gravity.CENTER
+            },
+        )
+
+        centerBox.addView(
+            TextView(this).apply {
+                text = "Smart UPI Forwarder"
+                textSize = 13f
+                setTextColor(cTextSecondary)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    topMargin = dp(6)
+                }
+            },
+        )
+
+        overlay.addView(centerBox)
+        return overlay
     }
 
     private fun buildSetupTab(): ScrollView {
