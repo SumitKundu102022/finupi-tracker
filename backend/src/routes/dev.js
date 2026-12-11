@@ -25,7 +25,7 @@ const sha256Buf = (s) => crypto.createHash('sha256').update(String(s)).digest();
 router.post('/verify-pin', pinLimiter, (req, res) => {
   const { pin } = z.object({ pin: z.string().trim().min(1, 'PIN is required').max(64) }).parse(req.body);
   if (!config.superAdminPin) {
-    throw new HttpError(403, 'Set SUPER_ADMIN_PIN in server environment variables to enable Super Admin Developer Mode', 'PIN_NOT_CONFIGURED');
+    throw new HttpError(403, 'Set SUPER_ADMIN_PIN to enable Developer Mode.', 'PIN_NOT_CONFIGURED');
   }
   const ok = crypto.timingSafeEqual(sha256Buf(pin), sha256Buf(config.superAdminPin));
   if (!ok) {
