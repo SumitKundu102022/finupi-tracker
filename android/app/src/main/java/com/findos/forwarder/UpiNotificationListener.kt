@@ -16,6 +16,7 @@ class UpiNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
         if (pkg.isBlank() || !Config.isAllowed(pkg)) return
+        if (!Config.isConfigured(applicationContext)) return
 
         val flags = sbn.notification.flags
         if ((flags and Notification.FLAG_GROUP_SUMMARY) != 0) return

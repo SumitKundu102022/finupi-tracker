@@ -13,13 +13,18 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
+import android.view.ActionMode
 import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -29,6 +34,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -36,6 +42,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.work.WorkManager
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +106,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var permBadge: TextView
     private lateinit var grantBtn: LinearLayout
     private lateinit var grantBtnText: TextView
+    private lateinit var batIconBox: FrameLayout
+    private lateinit var batIconImg: ImageView
+    private lateinit var batteryConfigureBtn: TextView
 
     private lateinit var urlInput: EditText
     private lateinit var keyInput: EditText
@@ -108,6 +118,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var saveBtn: LinearLayout
     private lateinit var saveBtnText: TextView
     private lateinit var testResultText: TextView
+    private lateinit var disconnectBtn: LinearLayout
+    private lateinit var disconnectBtnText: TextView
 
     private lateinit var tabSetupIndicator: View
     private lateinit var tabSetupIcon: ImageView
@@ -466,7 +478,7 @@ class MainActivity : AppCompatActivity() {
         container.addView(statusCard, spaceBottom(20))
 
         // 4. Step 1 · Permissions
-        container.addView(sectionHeader("1", "Step 1 · Permissions"), spaceBottom(10))
+        container.addView(sectionHeader("1", "Permissions"), spaceBottom(10))
 
         val permCard = makeCard()
         val notifBlock = LinearLayout(this).apply {
@@ -555,15 +567,15 @@ class MainActivity : AppCompatActivity() {
         val batIconBox = FrameLayout(this).apply {
             background = roundedBox(cAmberBg, 10f)
             layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-            addView(
-                ImageView(this@MainActivity).apply {
-                    setImageResource(R.drawable.ic_battery)
-                    setColorFilter(cAmber)
-                    val p = dp(9)
-                    setPadding(p, p, p, p)
-                },
-            )
+            batIconImg = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_battery)
+                setColorFilter(cAmber)
+                val p = dp(9)
+                setPadding(p, p, p, p)
+            }
+            addView(batIconImg)
         }
+        this.batIconBox = batIconBox
         val batLabels = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -586,21 +598,23 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(cTextMuted)
             },
         )
+        batteryConfigureBtn = TextView(this).apply {
+            text = "Configure ›"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cAmber)
+            background = roundedBox(cAmberBg, 99f, Color.parseColor("#523C14"))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener { openBatterySettings() }
+        }
         batteryRow.addView(batIconBox)
         batteryRow.addView(batLabels)
-        batteryRow.addView(
-            TextView(this).apply {
-                text = "Configure ›"
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(cTextPrimary)
-            },
-        )
+        batteryRow.addView(batteryConfigureBtn)
         permCard.addView(batteryRow)
         container.addView(permCard, spaceBottom(20))
 
         // 5. Step 2 · Connect dashboard
-        container.addView(sectionHeader("2", "Step 2 · Connect dashboard"), spaceBottom(10))
+        container.addView(sectionHeader("2", "Connect to dashboard"), spaceBottom(10))
 
         val connectCard = makeCard().apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -620,7 +634,7 @@ class MainActivity : AppCompatActivity() {
             )
             addView(
                 TextView(this@MainActivity).apply {
-                    text = "Scan QR code from dashboard"
+                    text = "Scan QR code"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(cEmeraldDarkText)
@@ -652,20 +666,7 @@ class MainActivity : AppCompatActivity() {
         connectCard.addView(orRow)
 
         connectCard.addView(fieldLabel("Server URL"))
-        urlInput = EditText(this).apply {
-            hint = "https://your-api.onrender.com"
-            setHintTextColor(cTextMuted)
-            setTextColor(cTextPrimary)
-            textSize = 13.5f
-            background = null
-            isSingleLine = true
-            minHeight = dp(40)
-            gravity = Gravity.CENTER_VERTICAL
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(Config.url(this@MainActivity))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            doAfterTextChanged { updateButtonStates() }
-        }
+        urlInput = createProtectedUrlEditText()
         connectCard.addView(
             makeInputBox(
                 leftIconRes = R.drawable.ic_globe,
@@ -678,7 +679,7 @@ class MainActivity : AppCompatActivity() {
 
         connectCard.addView(fieldLabel("Device key"))
         keyInput = EditText(this).apply {
-            hint = "upik_..."
+            hint = "Enter your device key"
             setHintTextColor(cTextMuted)
             setTextColor(cTextPrimary)
             textSize = 13.5f
@@ -752,7 +753,26 @@ class MainActivity : AppCompatActivity() {
         connectCard.addView(testResultText)
         container.addView(connectCard, spaceBottom(14))
 
-        // 6. Bottom Privacy Notice Card
+        // 6. Disconnect button (above Private by design)
+        disconnectBtnText = TextView(this).apply {
+            text = "Disconnect"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cRedText)
+        }
+        disconnectBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBox(cRedBg, 12f, cRedBorder)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                bottomMargin = dp(14)
+            }
+            addView(disconnectBtnText)
+            setOnClickListener { disconnectDashboard() }
+        }
+        container.addView(disconnectBtn)
+
+        // 7. Bottom Privacy Notice Card
         val privacyCard = makeCard().apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -781,7 +801,7 @@ class MainActivity : AppCompatActivity() {
         )
         privBody.addView(
             TextView(this).apply {
-                text = "OTP and PIN alerts are filtered on this phone and never leave it. Only UPI and bank transaction alerts are synced."
+                text = "OTP and PIN alerts are filtered on this phone and never forward anywhere. Only UPI and bank transaction alerts are synced."
                 textSize = 12f
                 setTextColor(cTextSecondary)
                 setPadding(0, dp(3), 0, 0)
@@ -843,7 +863,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        inCol.addView(mutedLabel("Money In"))
+        inCol.addView(mutedLabel("Money Received"))
         moneyInText = TextView(this).apply {
             text = "₹0.00"
             textSize = 20f
@@ -865,7 +885,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        outCol.addView(mutedLabel("Money out"))
+        outCol.addView(mutedLabel("Money Debited"))
         moneyOutText = TextView(this).apply {
             text = "₹0.00"
             textSize = 20f
@@ -1111,6 +1131,51 @@ class MainActivity : AppCompatActivity() {
         keyEyeImg.setImageResource(if (keyVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
     }
 
+    private fun noCopyActionModeCallback(): ActionMode.Callback = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean = false
+        override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean = false
+        override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean = false
+        override fun onDestroyActionMode(mode: ActionMode?) {}
+    }
+
+    private fun createProtectedUrlEditText(): EditText = object : AppCompatEditText(this) {
+        override fun onTextContextMenuItem(id: Int): Boolean {
+            return when (id) {
+                android.R.id.copy,
+                android.R.id.cut,
+                android.R.id.copyUrl,
+                android.R.id.shareText -> false
+                else -> super.onTextContextMenuItem(id)
+            }
+        }
+
+        override fun isSuggestionsEnabled(): Boolean = false
+
+        override fun performLongClick(): Boolean = true
+
+        override fun performLongClick(x: Float, y: Float): Boolean = true
+    }.apply {
+        hint = "Enter your server URL"
+        setHintTextColor(cTextMuted)
+        setTextColor(cTextPrimary)
+        textSize = 13.5f
+        background = null
+        isSingleLine = true
+        minHeight = dp(40)
+        gravity = Gravity.CENTER_VERTICAL
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        typeface = Typeface.DEFAULT
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        isLongClickable = false
+        setOnDragListener { _, _ -> true }
+        customSelectionActionModeCallback = noCopyActionModeCallback()
+        customInsertionActionModeCallback = noCopyActionModeCallback()
+        setText(Config.url(this@MainActivity))
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        doAfterTextChanged { updateButtonStates() }
+    }
+
     private fun updateButtonStates() {
         val u = urlInput.text?.toString().orEmpty().trim()
         val k = keyInput.text?.toString().orEmpty().trim()
@@ -1119,12 +1184,54 @@ class MainActivity : AppCompatActivity() {
         saveBtn.background = roundedBox(if (ready) cEmerald else cEmeraldMuted, 12f)
         saveBtnText.setTextColor(if (ready) cEmeraldDarkText else Color.parseColor("#042316"))
         testBtnText.setTextColor(if (ready) cTextPrimary else cTextMuted)
+
+        val hasAny = Config.isConfigured(this) ||
+            Config.url(this).isNotEmpty() ||
+            Config.key(this).isNotEmpty() ||
+            u.isNotEmpty() ||
+            k.isNotEmpty()
+        disconnectBtn.isEnabled = hasAny
+        disconnectBtn.background = roundedBox(
+            if (hasAny) cRedBg else cBtnDark,
+            12f,
+            if (hasAny) cRedBorder else cInputBorder,
+        )
+        disconnectBtnText.setTextColor(if (hasAny) cRedText else cTextMuted)
+    }
+
+    private fun disconnectDashboard() {
+        testJob?.cancel()
+        testJob = null
+        testBtn.isEnabled = true
+        WorkManager.getInstance(this).cancelAllWork()
+        Config.disconnect(this)
+        urlInput.setText("")
+        keyInput.setText("")
+        testResultText.visibility = View.GONE
+        updateButtonStates()
+        refreshStatus()
+        Toast.makeText(this, "Disconnected from dashboard", Toast.LENGTH_SHORT).show()
     }
 
     private fun refreshStatus() {
         val granted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val batIgnored = runCatching {
+            getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        }.getOrDefault(false)
         val configured = Config.isConfigured(this)
         val active = granted && configured
+
+        if (batIgnored) {
+            batIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
+            batIconImg.setColorFilter(cEmerald)
+            batteryConfigureBtn.setTextColor(cEmerald)
+            batteryConfigureBtn.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+        } else {
+            batIconBox.background = roundedBox(cAmberBg, 10f)
+            batIconImg.setColorFilter(cAmber)
+            batteryConfigureBtn.setTextColor(cAmber)
+            batteryConfigureBtn.background = roundedBox(cAmberBg, 99f, Color.parseColor("#523C14"))
+        }
 
         if (granted) {
             bellIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
@@ -1395,7 +1502,10 @@ class MainActivity : AppCompatActivity() {
                 else -> false to "Server responded with HTTP $code."
             }
         } catch (e: Exception) {
-            false to "Connection failed: ${e.message ?: e.javaClass.simpleName}"
+            val host = runCatching { URL(base).host }.getOrNull().orEmpty()
+            val rawErr = e.message ?: e.javaClass.simpleName
+            val safeErr = if (host.isNotBlank()) rawErr.replace(host, "server", ignoreCase = true) else rawErr
+            false to "Connection failed: $safeErr"
         } finally {
             conn?.disconnect()
         }

@@ -139,14 +139,21 @@ object Config {
             .apply()
     }
 
+    fun disconnect(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_URL, "")
+            .remove(KEY_DEVICE_KEY)
+            .remove(KEY_SYNC_TEXT)
+            .apply()
+    }
+
     fun url(ctx: Context): String {
-        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_URL, "")
-            .orEmpty()
-            .trim()
-            .trimEnd('/')
-        if (saved.isNotEmpty()) return saved
-        return BuildConfig.DEFAULT_SERVER_URL.trim().trimEnd('/')
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_URL)) {
+            return prefs.getString(KEY_URL, "").orEmpty().trim().trimEnd('/')
+        }
+        val buildDefault = BuildConfig.DEFAULT_SERVER_URL.trim().trimEnd('/')
+        return if (buildDefault == "https://your-findos-api.onrender.com") "" else buildDefault
     }
 
     fun key(ctx: Context): String =
