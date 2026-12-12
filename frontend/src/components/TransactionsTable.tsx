@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, del, patch } from '../lib/api';
 import { inr, monthLabel, time12h } from '../lib/format';
+import {
+  DESKTOP_PAGE_SIZE,
+  MOBILE_BREAKPOINT_QUERY,
+  MOBILE_PAGE_SIZE,
+  getPaginationMeta,
+  getResponsivePageSize,
+  pageSizeForWidth,
+} from '../lib/pagination';
 import type { Txn, TxnPage } from '../lib/types';
 import CustomSelect, { type SelectOption } from './CustomSelect';
 import DatePicker from './DatePicker';
@@ -32,8 +40,6 @@ const TYPE_OPTIONS: SelectOption[] = [
   { value: 'DEBITED', label: 'Debited', dotClass: 'bg-rose-400' },
 ];
 
-const LIMIT = 15;
-
 export default function TransactionsTable({ refreshKey, monthFilter, onChanged }: { refreshKey: number; monthFilter?: string; onChanged?: () => void }) {
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
@@ -41,7 +47,8 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   const [to, setTo] = useState('');
   const [category, setCategory] = useState('');
   const [type, setType] = useState('');
-  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(getResponsivePageSize);
+  const [currentPage, setCurrentPage] = useState(1);
   const [data, setData] = useState<TxnPage | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -50,11 +57,56 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   const [pendingDelete, setPendingDelete] = useState<Txn | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { const t = setTimeout(() => setDebouncedQ(q), 300); return () => clearTimeout(t); }, [q]);
-  useEffect(() => { setPage(1); }, [debouncedQ, from, to, category, type, monthFilter]);
+  useEffect(() => {
+    const mql = typeof window.matchMedia === 'function' ? window.matchMedia(MOBILE_BREAKPOINT_QUERY) : null;
+    const syncPageSize = () => {
+      const next = mql ? (mql.matches ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE) : pageSizeForWidth(window.innerWidth);
+      setPageSize((prev) => (prev === next ? prev : next));
+    };
+    syncPageSize();
+
+    window.addEventListener('resize', syncPageSize);
+    if (mql && typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', syncPageSize);
+      return () => {
+        window.removeEventListener('resize', syncPageSize);
+        mql.removeEventListener('change', syncPageSize);
+      };
+    }
+    if (mql && typeof mql.addListener === 'function') {
+      mql.addListener(syncPageSize);
+      return () => {
+        window.removeEventListener('resize', syncPageSize);
+        mql.removeListener(syncPageSize);
+      };
+    }
+    return () => window.removeEventListener('resize', syncPageSize);
+  }, []);
 
   useEffect(() => {
-    const p = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+    const t = setTimeout(() => {
+      setDebouncedQ(q);
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [monthFilter]);
+
+  const totalItems = data?.total ?? 0;
+  const rawTotalPages = data ? Math.max(1, Math.ceil(totalItems / pageSize)) : Math.max(1, currentPage);
+  const effectivePage = data ? Math.min(currentPage, rawTotalPages) : currentPage;
+
+  useEffect(() => {
+    if (data && currentPage > rawTotalPages) {
+      setCurrentPage(rawTotalPages);
+    }
+  }, [data, currentPage, rawTotalPages]);
+
+  useEffect(() => {
+    const p = new URLSearchParams({ page: String(effectivePage), limit: String(pageSize) });
     if (monthFilter) p.set('month', monthFilter);
     if (debouncedQ) p.set('q', debouncedQ);
     if (from) p.set('from', from);
@@ -66,7 +118,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e: Error) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
-  }, [debouncedQ, from, to, category, type, monthFilter, page, refreshKey]);
+  }, [debouncedQ, from, to, category, type, monthFilter, effectivePage, pageSize, refreshKey]);
 
   useEffect(() => {
     api<{ categories: string[] }>('/transactions/categories').then((d) => setCategories(d.categories)).catch(() => {});
@@ -96,7 +148,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
     setError(null);
     try {
       await del(`/transactions/${id}`);
-      if (data && data.transactions.length === 1 && page > 1) setPage((p) => p - 1);
+      if (data && data.transactions.length === 1 && effectivePage > 1) setCurrentPage((p) => Math.max(1, p - 1));
       setPendingDelete(null);
       onChanged?.();
     } catch (e) {
@@ -112,11 +164,18 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
     ...categories.map((c) => ({ value: c, label: c, dotClass: DOT[c] ?? DOT.Other })),
   ], [categories]);
 
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const meta = getPaginationMeta(totalItems, effectivePage, pageSize);
+  const paginatedTransactions = (data?.transactions ?? []).slice(0, pageSize);
   const hasFilters = Boolean(q || from || to || category || type);
-  const reset = () => { setQ(''); setFrom(''); setTo(''); setCategory(''); setType(''); };
-  const startRow = data && data.total > 0 ? (page - 1) * data.limit + 1 : 0;
-  const endRow = data ? Math.min(page * data.limit, data.total) : 0;
+  const reset = () => {
+    setQ('');
+    setDebouncedQ('');
+    setFrom('');
+    setTo('');
+    setCategory('');
+    setType('');
+    setCurrentPage(1);
+  };
 
   return (
     <div className="card-dark space-y-4">
@@ -156,7 +215,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
               {q && (
                 <button
                   type="button"
-                  onClick={() => setQ('')}
+                  onClick={() => { setQ(''); setDebouncedQ(''); setCurrentPage(1); }}
                   aria-label="Clear search"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#64748B] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
                 >
@@ -175,7 +234,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
               value={from}
               placeholder="Start date"
               max={to || undefined}
-              onChange={setFrom}
+              onChange={(val) => { setFrom(val); setCurrentPage(1); }}
             />
           </div>
 
@@ -187,7 +246,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
               placeholder="End date"
               min={from || undefined}
               align="right"
-              onChange={setTo}
+              onChange={(val) => { setTo(val); setCurrentPage(1); }}
             />
           </div>
 
@@ -197,7 +256,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
               label="Category"
               value={category}
               options={categoryFilterOptions}
-              onChange={setCategory}
+              onChange={(val) => { setCategory(val); setCurrentPage(1); }}
             />
           </div>
 
@@ -208,7 +267,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
                 label="Type"
                 value={type}
                 options={TYPE_OPTIONS}
-                onChange={setType}
+                onChange={(val) => { setType(val); setCurrentPage(1); }}
               />
             </div>
             <button
@@ -240,7 +299,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1F2A38] bg-[#131A24]">
-            {data?.transactions.map((t) => {
+            {paginatedTransactions.map((t) => {
               const credit = t.transaction_type === 'CREDITED';
               const isBusy = busyId === t.id;
               const isEditing = editingId === t.id;
@@ -359,31 +418,31 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#94A3B8]">
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#94A3B8]">
         <span>
           {data
-            ? data.total > 0
-              ? `Showing ${startRow}–${endRow} of ${data.total}`
-              : '0 transactions'
+            ? meta.totalItems === 0
+              ? 'Showing 0 of 0'
+              : `Showing ${meta.start}–${meta.end} of ${meta.totalItems}`
             : 'Loading…'}
         </span>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={!meta.canPrevious}
+            onClick={() => setCurrentPage((p) => Math.max(1, Math.min(meta.totalPages, p) - 1))}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
           >
             ← Previous
           </button>
           <span className="rounded-lg border border-[#1F2A38] bg-[#18212E] px-2.5 py-1 font-medium text-[#CBD5E1] tabular-nums">
-            Page {page} of {pages}
+            Page {meta.currentPage} of {meta.totalPages}
           </span>
           <button
             type="button"
-            disabled={page >= pages}
-            onClick={() => setPage((p) => p + 1)}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={!meta.canNext}
+            onClick={() => setCurrentPage((p) => Math.min(meta.totalPages, p + 1))}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next →
           </button>
