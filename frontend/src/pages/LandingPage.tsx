@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import FinDosLogo from '../components/FinDosLogo';
-import ProfileMenu from '../components/ProfileMenu';
+import MobileDrawer, { HamburgerButton } from '../components/MobileDrawer';
+import ProfileMenu, { initialsOf } from '../components/ProfileMenu';
 import AccountModal from '../components/AccountModal';
 import HelpModal from '../components/HelpModal';
 import FeedbackModal from '../components/FeedbackModal';
@@ -31,8 +32,17 @@ export default function LandingPage() {
   const [showAccount, setShowAccount] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const apkUrl = (import.meta.env.VITE_ANDROID_APK_URL || '').trim();
   const devUnlocked = Boolean(sessionStorage.getItem('findos_dev_token'));
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+
+  const jumpToSection = (id: string) => {
+    closeMobileMenu();
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   const handleSignOut = async () => {
     sessionStorage.removeItem('findos_dev_token');
@@ -53,7 +63,7 @@ export default function LandingPage() {
             <a href="#apps" className="transition hover:text-[#F8FAFC]">Supported Apps</a>
           </nav>
           {user ? (
-            <div className="flex items-center gap-2.5">
+            <div className="hidden items-center gap-2.5 md:flex">
               <Link to="/" className="btn-primary text-xs sm:text-sm">Dashboard</Link>
               <ProfileMenu
                 user={user}
@@ -66,13 +76,134 @@ export default function LandingPage() {
               />
             </div>
           ) : (
-            <div className="flex items-center gap-2.5">
+            <div className="hidden items-center gap-2.5 md:flex">
               <Link to="/login" className="btn-ghost">Sign in</Link>
               <Link to="/signup" className="btn-primary">Get started</Link>
             </div>
           )}
+
+          {/* Mobile Hamburger Button (Right Side) */}
+          <HamburgerButton
+            open={mobileMenuOpen}
+            controls="landing-mobile-drawer"
+            onClick={() => setMobileMenuOpen(true)}
+            className="md:hidden"
+          />
         </div>
       </header>
+
+      <MobileDrawer
+        id="landing-mobile-drawer"
+        open={mobileMenuOpen}
+        onClose={closeMobileMenu}
+        expandMediaQuery="(min-width: 768px)"
+        ariaLabel="Landing navigation menu"
+        header={<FinDosLogo size="sm" />}
+        footer={
+          user ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5 px-2 pb-1">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#10B981] text-xs font-bold text-[#052E16]">
+                  {initialsOf(user.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#F8FAFC]">{user.name}</p>
+                  <p className="truncate text-xs text-[#94A3B8]">{user.email}</p>
+                </div>
+              </div>
+              <Link
+                to="/"
+                onClick={closeMobileMenu}
+                className="btn-primary w-full justify-center"
+              >
+                Go to Dashboard
+              </Link>
+              <div className="space-y-0.5 pt-1 text-sm">
+                <button
+                  type="button"
+                  onClick={() => { closeMobileMenu(); setShowAccount(true); }}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+                >
+                  Edit account details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { closeMobileMenu(); setShowHelp(true); }}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+                >
+                  Help
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { closeMobileMenu(); setShowFeedback(true); }}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+                >
+                  Send feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { closeMobileMenu(); handleSignOut(); }}
+                  className="mt-1 block w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-[#F87171] transition hover:bg-[#2A161B]"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Link
+                to="/login"
+                onClick={closeMobileMenu}
+                className="btn-ghost w-full justify-center"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/signup"
+                onClick={closeMobileMenu}
+                className="btn-primary w-full justify-center"
+              >
+                Get started
+              </Link>
+            </div>
+          )
+        }
+      >
+        <nav className="space-y-1" aria-label="Mobile landing navigation">
+          <a
+            href="#how-it-works"
+            onClick={(e) => { e.preventDefault(); jumpToSection('how-it-works'); }}
+            className="block rounded-xl px-3.5 py-2.5 text-[15px] font-medium text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+          >
+            How it works
+          </a>
+          <a
+            href="#security"
+            onClick={(e) => { e.preventDefault(); jumpToSection('security'); }}
+            className="block rounded-xl px-3.5 py-2.5 text-[15px] font-medium text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+          >
+            Privacy &amp; Sync
+          </a>
+          <a
+            href="#apps"
+            onClick={(e) => { e.preventDefault(); jumpToSection('apps'); }}
+            className="block rounded-xl px-3.5 py-2.5 text-[15px] font-medium text-[#CBD5E1] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+          >
+            Supported Apps
+          </a>
+          {apkUrl && (
+            <a
+              href={apkUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={closeMobileMenu}
+              className="mt-2 block rounded-xl border border-[#124E3B] bg-[#0E2E24] px-3.5 py-2.5 text-[15px] font-medium text-[#10B981] transition hover:bg-[#124E3B]"
+            >
+              Download FinDos APK
+            </a>
+          )}
+        </nav>
+      </MobileDrawer>
 
       {/* Hero */}
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 lg:grid-cols-12 lg:py-20">
