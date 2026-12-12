@@ -9,20 +9,29 @@
 const { parseReceivedAt, tzParts } = require('../lib/time');
 
 const AMOUNT_RE = /(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
-const AMOUNT_RE_G = new RegExp(AMOUNT_RE.source, 'gi');
+const VERB_AMOUNT_RE =
+  /\b(?:debited|credited|deducted|withdrawn|deposited|transferred|loaded)\s+(?:by|of|for|with)\s+(?:₹|\bRs\.?|\bINR)?\s*([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?|[0-9]{1,7}(?:\.[0-9]{1,2})?)\b/i;
+const DECIMAL_BEFORE_VERB_RE =
+  /\b([0-9][0-9,]{0,6}\.[0-9]{1,2})\s+(?:has\s+been\s+)?(?:debited|credited|deducted|withdrawn|deposited)\b/i;
+const BALANCE_FRAG_RE =
+  /\b(?:avl\.?|available|avail\.?|a\/c\s+bal(?:ance)?|bal(?:ance)?|total\s+bal(?:ance)?)\b(?:\s*(?:is|as\s+on|:|=))?\s*(?:₹|\bRs\.?|\bINR)?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/gi;
 
 const TXN_VERBS = 'paid|sent|received|debited|credited|spent|withdrawn|deposited|transferred|deducted';
 const STRONG_TXN_RE = new RegExp(
   `(?:\\b(?:${TXN_VERBS})\\b[^.\\n]{0,60}?(?:₹|\\bRs\\.?|\\bINR))|(?:(?:₹|\\bRs\\.?|\\bINR)\\s*[0-9][0-9,.]*[^.\\n]{0,60}?\\b(?:${TXN_VERBS})\\b)`,
   'i'
 );
+const UPI_LITE_TOPUP_RE = /\b(?:upi\s+lite\s+top[- ]?up|upi\s+lite\b[^.\n]{0,30}?\btop[- ]?up|top[- ]?up\b[^.\n]{0,30}?\bupi\s+lite)\b/i;
+const TOPUP_SUCCESS_RE = /\b(?:successful|completed|done|debited|deducted|processed)\b/i;
 
-const OTP_RE = /\b(otp|one[- ]time (?:password|pin)|verification code|do not share|never share)\b/i;
-const FAILED_RE = /\b(failed|declined|unsuccessful|could not|couldn't|not successful|reversed|pending|in progress|processing)\b/i;
+const SENSITIVE_RE =
+  /\b(?:otp|one[- ]time\s+(?:password|pin|passcode|code)|verification\s+(?:code|pin)|security\s+code|secret\s+code|auth(?:entication)?\s+code|login\s+(?:otp|code|pin)|2fa|upi\s*pin|atm\s*pin|card\s*pin|debit\s*pin|credit\s*pin|m?pin|t?pin|e-?pin|password|passcode|cvv2?|cvc2?|do\s+not\s+share|never\s+share|confidential)\b|\bpin\b(?!\s*code\b)/i;
+const OTP_REASON_RE = /\b(otp|one[- ]time|verification)\b/i;
+const FAILED_RE = /\b(failed|declined|unsuccessful|could\s+not|couldn't|not\s+successful|reversed|pending|in\s+progress|processing|cancelled|rejected|timed\s*out|expired)\b/i;
 const REMINDER_RE =
-  /\b(reminder|is due|due (?:on|by|date)|overdue|pay now|requested|requesting|payment request|collect request|will be debited|scheduled|upcoming|mandate|autopay)\b/i;
+  /\b(reminder|is\s+due|due\s+(?:on|by|date)|overdue|pay\s+now|requested|requesting|payment\s+request|collect\s+request|will\s+be\s+debited|would\s+be\s+debited|may\s+be\s+debited|scheduled|upcoming|mandate|autopay)\b/i;
 const PROMO_RE =
-  /\b(cashback|reward|scratch card|coupon|offer|win|earn(?:ed)?|referral|refer (?:a )?friend|invite|discount|use code|promo)\b|\b(?:get|upto|up to)\s+(?:₹|rs\.?|inr)/i;
+  /\b(cashback|reward|scratch\s*card|coupon|offer|win|earn(?:ed)?|referral|refer\s+(?:a\s+)?friend|invite|discount|use\s+code|promo)\b|\b(?:get|upto|up\s+to)\s+(?:₹|rs\.?|inr)/i;
 
 // Earliest keyword in the text decides the direction (bank SMS often contain both words).
 const CREDIT_KEYWORDS = [
@@ -30,7 +39,7 @@ const CREDIT_KEYWORDS = [
   /\breceived\b/i,
   /\bcredited\b/i,
   /\bdeposited\b/i,
-  /\badded to\b/i,
+  /\badded\s+to\b/i,
   /\brefund(?:ed)?\b/i,
 ];
 const DEBIT_KEYWORDS = [
@@ -39,6 +48,7 @@ const DEBIT_KEYWORDS = [
   /\bwithdrawn\b/i,
   /\bdeducted\b/i,
   /\b(?:paid|sent|transferred)\b(?!\s+you\b)/i,
+  /\b(?:upi\s+lite\s+)?top[- ]?up\b/i,
 ];
 
 function earliest(text, regexes) {
@@ -52,25 +62,76 @@ function earliest(text, regexes) {
 
 const STANDARD_CATEGORIES = ['Food', 'Travel', 'Bills', 'Shopping', 'Transfers', 'Income', 'Other'];
 
-const CATEGORY_RULES = [
-  ['Food', /\b(swiggy|zomato|restaurant|cafe|caf[eé]|dominos?|domino'?s|mcdonald'?s?|kfc|pizza|burger|bakery|starbucks|chai|tea|biryani|eatery|dhaba|food|zepto|blinkit|bigbasket|grofers|dmart|grocer(?:y|ies)|kirana|barbeque|sweets?)\b/i],
-  ['Travel', /\b(uber|ola|rapido|irctc|redbus|abhibus|makemytrip|goibibo|ixigo|metro|fastag|petrol|diesel|fuel|hpcl|bpcl|iocl|indian ?oil|shell|indigo|air ?india|vistara|akasa|railway|cab|taxi|parking|toll)\b/i],
-  ['Bills', /\b(electricity|bescom|mseb|mahadiscom|msedcl|tata ?power|adani electricity|jio|airtel|vodafone|vi prepaid|bsnl|recharge|broadband|postpaid|dth|tata ?(?:sky|play)|gas|piped gas|mahanagar gas|water ?bill|insurance|lic\b|premium|netflix|spotify|hotstar|prime video|youtube|subscription|bill ?pay|bbps|rent|emi|loan)\b/i],
-  ['Shopping', /\b(amazon|flipkart|myntra|ajio|meesho|nykaa|decathlon|croma|reliance (?:retail|digital|smart)|lifestyle|shoppers stop|westside|pantaloons|tata ?cliq|store|mart|mall|supermarket|apparel|fashion|electronics)\b/i],
-  ['Income', /\b(salary|payroll|interest|dividend|refund|reversal|cashback|bonus|stipend)\b/i],
-];
+const EXPLICIT_OTHER_RE =
+  /\b(?:pharmacy|pharmacist|chemist|medical|medplus|apollo(?:\s+(?:pharmacy|clinic|hospital))?|1mg|pharmeasy|netmeds|hospital|clinic|doctor|dr\.?\s+[a-z]+|dental|diagnostic|pathology|healthcare|salon|saloon|parlour|parlor|barber|haircut|spa|grooming|tuition|coaching|education|(?:school|college|university|exam)\s+fees?|fees?|udemy|coursera|unacademy|byjus|donation|donate|charity|ngo|relief\s+fund|temple|church|mosque|ketto|milaap|atm|cash\s+withdrawal|nfs\/cash)\b/i;
+
+const FOOD_RE =
+  /\b(?:swiggy|zomato|eatsure|restaurant|restro|cafe|caf[eé]|coffee|blue\s*tokai|third\s*wave|costa|starbucks|dominos?|domino'?s|pizza\s*hut|mcdonald'?s?|kfc|burger\s*king|subway|pizza|burger|bakery|bakers|cake|pastry|chai|tea|biryani|eatery|dhaba|tiffin|mess|canteen|kitchen|bistro|food|zepto|blinkit|instamart|bigbasket|grofers|dmart|d-?mart|supermarket|hypermarket|grocer(?:y|ies)|kirana|fruits?|vegetables?|dairy|milk|barbeque|sweets?|mithai|haldiram|bikanervala)\b/i;
+
+const TRAVEL_RE =
+  /\b(?:uber|ola|rapido|blusmart|namma\s*yatri|irctc|redbus|abhibus|makemytrip|goibibo|ixigo|easemytrip|cleartrip|yatra|metro|dmrc|fastag|nhai|petrol|diesel|fuel|cng|hpcl|bpcl|iocl|indian\s*oil|bharat\s*petroleum|hindustan\s*petroleum|nayara|shell|filling\s*station|pump|indigo|air\s*india|vistara|akasa|spicejet|flight|airline|railway|train|bus|cab|taxi|auto|parking|toll|oyo|treebo|fabhotels|airbnb|hotel|resort|lodge)\b/i;
+
+const BILLS_RE =
+  /\b(?:rent|house\s*rent|maintenance|electricity|bescom|mseb|mahadiscom|msedcl|tata\s*power|adani\s*electricity|torrent\s*power|cesc|bses|uppcl|jio|airtel|vodafone|vi\s*(?:prepaid|postpaid)?|bsnl|act\s*fibernet|hathway|excitel|broadband|wifi|wi-fi|recharge|postpaid|prepaid|dth|tata\s*(?:sky|play)|dish\s*tv|sun\s*direct|gas|piped\s*gas|indane|bharatgas|hp\s*gas|mahanagar\s*gas|igl|water\s*bill|municipal|insurance|lic\b|acko|policybazaar|premium|netflix|spotify|hotstar|jiohotstar|disney|prime\s*video|youtube|apple\s*music|icloud|google\s*one|chatgpt|openai|github|notion|canva|adobe|subscription|saas|bill\s*pay|bbps|emi|(?:home|car|personal|auto|education|gold|bank)\s*loan|loan\s*emi|credit\s*card|card\s*bill|cred)\b/i;
+
+const SHOPPING_RE =
+  /\b(?:amazon|flipkart|myntra|ajio|meesho|nykaa|snapdeal|firstcry|decathlon|croma|vijay\s*sales|reliance\s*(?:retail|digital|trends)|ikea|pepperfry|urban\s*ladder|home\s*centre|lifestyle|shoppers\s*stop|westside|pantaloons|zudio|max\s*fashion|miniso|tata\s*cliq|bata|nike|adidas|puma|skechers|footwear|shoes?|clothing|apparel|garments?|fashion|boutique|electronics|furniture|home\s*decor|retail|store|mart|mall|shopping)\b/i;
+
+const REFUND_REVERSAL_RE = /\b(?:refund(?:ed)?|reversal|reversed|cashback|chargeback)\b/i;
+
+const INCOME_FORMAL_RE =
+  /\b(?:salary|payroll|stipend|dividend|interest|scholarship|grant|fellowship|pension|honorarium|bonus|commission|wages|freelance|payout|reimbursement)\b/i;
+
+const INCOME_ORG_RE =
+  /\b(?:pvt\.?\s*ltd\.?|private\s+limited|limited|ltd\.?|llp|corp\.?|corporation|inc\.?|llc|technologies|technology|solutions|systems|services|consulting|consultancy|associates|studios|labs|foundation|institute|university|college|academy|trust|council|holdings|ventures|enterprises|agency|epfo|iit|nit|iiit|aiims)\b/i;
 
 const PERSONAL_VPA_HANDLES = /@(?:ybl|ibl|axl|okhdfcbank|okicici|oksbi|okaxis|paytm|apl|upi|sbi|hdfcbank|icici|axisbank|fbl|jupiteraxis|freecharge)\b/i;
 
-function categorize(description, type, rawText) {
-  for (const [cat, re] of CATEGORY_RULES) {
-    if (cat === 'Income') continue;
-    if (re.test(description)) return cat;
+const COMMERCIAL_OR_VAGUE_RE =
+  /\b(?:pvt|ltd|llp|corp|inc|llc|co|traders?|trading|enterprise|enterprises|agencies|agency|associates|solutions|services|industries|exports|imports|distributors|wholesalers|hardware|electronics|pharma|medical|clinic|hospital|salon|school|college|academy|trust|ngo|hotel|restaurant|cafe|bakery|mart|store|shop|mall|pos|merchant|vendor|unknown|upi|transaction|payment|atm|bank|m\/s)\b/i;
+
+function isLikelyPersonalName(desc) {
+  const s = String(desc || '').trim();
+  if (!s || /\d/.test(s) || s.includes('@') || s.includes('/')) return false;
+  if (COMMERCIAL_OR_VAGUE_RE.test(s)) return false;
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 4) return false;
+  return words.every((w) => /^[A-Za-z][A-Za-z'.-]{0,24}$/.test(w));
+}
+
+function categorize(description, type, rawText = '') {
+  const desc = String(description || '').trim();
+  const context = `${desc} ${rawText}`;
+
+  if (type === 'CREDITED') {
+    if (REFUND_REVERSAL_RE.test(context)) return 'Transfers';
+    if (INCOME_FORMAL_RE.test(context) || INCOME_ORG_RE.test(desc)) return 'Income';
+    if (
+      PERSONAL_VPA_HANDLES.test(desc) ||
+      isLikelyPersonalName(desc) ||
+      /\b(?:trf|transfer|self|own\s*a\/c|own\s*account)\b/i.test(context)
+    ) {
+      return 'Transfers';
+    }
+    return 'Other';
   }
-  if (type === 'CREDITED') return 'Income';
-  const incomeRule = CATEGORY_RULES.find(([c]) => c === 'Income')[1];
-  if (incomeRule.test(description)) return 'Income';
-  if (PERSONAL_VPA_HANDLES.test(description) || /\b(?:trf|transfer)\b/i.test(rawText)) return 'Transfers';
+
+  // DEBITED categorization: explicit Other intents first, then specific merchant domains, then Transfers tie-breaker.
+  if (EXPLICIT_OTHER_RE.test(desc) || /\b(?:atm|cash\s+withdrawal|withdrawn\s+at)\b/i.test(rawText)) {
+    return 'Other';
+  }
+  if (FOOD_RE.test(desc)) return 'Food';
+  if (TRAVEL_RE.test(desc)) return 'Travel';
+  if (BILLS_RE.test(desc)) return 'Bills';
+  if (SHOPPING_RE.test(desc)) return 'Shopping';
+
+  if (
+    PERSONAL_VPA_HANDLES.test(desc) ||
+    /\b(?:trf|transfer|upi\s+lite|top[- ]?up|self|own\s*a\/c|own\s*account)\b/i.test(context) ||
+    isLikelyPersonalName(desc)
+  ) {
+    return 'Transfers';
+  }
   return 'Other';
 }
 
@@ -115,10 +176,12 @@ function cleanParty(s) {
 
 // Stops a captured party name before the next sentence fragment.
 const PARTY_STOP =
-  '(?=\\s+(?:on|via|using|through|from|ref|upi|txn|transaction|a\\/c|ac|account|at|with|for|towards|dated|bank|utr)\\b|[.,;(\\n\\r]|$)';
+  '(?=\\s+(?:on|via|using|through|from|ref|refno|reference|upi|txn|transaction|a\\/c|ac|account|at|with|for|towards|dated|bank|utr|if\\s+not|call)\\b|[.,;(\\n\\r]|$)';
 
-function extractParty(title, body, type) {
+function extractParty(title, body, type, isUpiLite = false) {
   const text = `${title}\n${body}`.replace(/[ \t]+/g, ' ');
+
+  if (isUpiLite) return 'UPI LITE Top-up';
 
   // Bank SMS: "UPI/DR/123456789012/RAHUL KUMAR/HDFC" or "UPI/CR/…/NAME/…"
   const upiInfo = /\bUPI\/(?:DR|CR|P2A|P2M)\/\d+\/([^\/\n]+?)(?:\/|\n|$)/i.exec(text);
@@ -130,29 +193,94 @@ function extractParty(title, body, type) {
     const m2 = new RegExp(`\\bfrom\\s+(?:VPA\\s+)?(.+?)${PARTY_STOP}`, 'i').exec(text);
     if (m2) return cleanParty(m2[1]);
     const m3 = new RegExp(`\\bby\\s+(.+?)${PARTY_STOP}`, 'i').exec(text);
-    if (m3) return cleanParty(m3[1]);
+    if (m3 && !/^(?:₹|rs\.?|inr)?\s*[0-9,]+(?:\.[0-9]+)?$/i.test(m3[1].trim())) return cleanParty(m3[1]);
   } else {
     const m1 = new RegExp(`\\bto\\s+(?:VPA\\s+)?(.+?)${PARTY_STOP}`, 'i').exec(text);
     if (m1) return cleanParty(m1[1]);
     const m2 = new RegExp(`\\bat\\s+(.+?)${PARTY_STOP}`, 'i').exec(text);
     if (m2) return cleanParty(m2[1]);
+    const m2b = new RegExp(`\\btowards\\s+(.+?)${PARTY_STOP}`, 'i').exec(text);
+    if (m2b) return cleanParty(m2b[1]);
     const m3 = /\bpaid\s+(?!you\b)([A-Za-z][A-Za-z0-9 &'._-]{1,50}?)\s+(?:₹|rs\.?|inr)/i.exec(text);
     if (m3) return cleanParty(m3[1]);
   }
   const fromTitle = cleanParty(title || '');
-  if (fromTitle && !/(payment|transaction|successful|received|debited|credited|paid|sent|money|upi|alert)/i.test(fromTitle)) {
+  if (
+    fromTitle &&
+    !/(payment|transaction|successful|received|debited|credited|paid|sent|money|upi|alert|notification|messages?|bank\s*sms|\bsbi(?:inb)?\b|\bhdfc(?:bk)?\b|\bicici\b|\baxis(?:bk)?\b|\bkotak\b|\bidfc\b)/i.test(fromTitle) &&
+    !/^[A-Z]{2}-[A-Z0-9]{4,}(?:-[STP])?$/.test(fromTitle)
+  ) {
     return fromTitle;
   }
   return 'UPI transaction';
 }
 
+const MONTH_MAP = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+
+function isValidCalendarDate(year, month, day) {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+function extractSmsDate(text) {
+  const iso = /\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/.exec(text);
+  if (iso) return iso[0];
+
+  const monMatch = /\b(\d{1,2})[-\s/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s/]?(\d{2,4})\b/i.exec(text);
+  if (monMatch) {
+    const day = Number(monMatch[1]);
+    const mon = MONTH_MAP[monMatch[2].slice(0, 3).toLowerCase()];
+    const rawYear = Number(monMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (mon && isValidCalendarDate(year, mon, day)) {
+      return `${String(year).padStart(4, '0')}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  const numMatch = /\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/.exec(text);
+  if (numMatch) {
+    const day = Number(numMatch[1]);
+    const mon = Number(numMatch[2]);
+    const rawYear = Number(numMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (isValidCalendarDate(year, mon, day)) {
+      return `${String(year).padStart(4, '0')}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+  return null;
+}
+
+function extractRefNo(text) {
+  const upiSlash = /\bUPI\/(?:DR|CR|P2A|P2M)\/(\d{4,24})\//i.exec(text);
+  if (upiSlash) return upiSlash[1];
+
+  const m = /\b(?:upi\s*)?(?:ref(?:erence)?\s*no\.?|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{3,30})\b/i.exec(text);
+  if (m && /\d/.test(m[1])) return m[1];
+  return null;
+}
+
+function sanitizeText(raw) {
+  let out = String(raw ?? '');
+  // Mask account numbers to last 4 digits so full account numbers are never stored or echoed
+  out = out.replace(
+    /\b(a\/c(?:\s*no\.?)?|acct?(?:\s*no\.?)?|account(?:\s*no\.?)?)\s*[:#-]?\s*[x*]*(\d{5,})\b/gi,
+    (_, label, digits) => `${label} X${digits.slice(-4)}`
+  );
+  // Strip toll-free / fraud helpline footers
+  out = out.replace(/\bIf\s+not\s+(?:u\??|done\s+by\s+u\b).*$/i, '');
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 function pickAmount(text) {
   // Remove "available balance" fragments so they are not mistaken for the transaction amount.
-  const withoutBalance = text.replace(
-    /\b(?:avl\.?|available|avail\.?|a\/c bal(?:ance)?|bal(?:ance)?|total bal(?:ance)?)\b[^\n]*?(?:₹|\bRs\.?|\bINR)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/gi,
-    ' '
-  );
-  const m = AMOUNT_RE.exec(withoutBalance);
+  const withoutBalance = text.replace(BALANCE_FRAG_RE, ' ');
+  const m = AMOUNT_RE.exec(withoutBalance)
+    || VERB_AMOUNT_RE.exec(withoutBalance)
+    || DECIMAL_BEFORE_VERB_RE.exec(withoutBalance);
   if (!m) return null;
   const value = Number(m[1].replace(/,/g, ''));
   if (!isFinite(value) || value <= 0) return null;
@@ -165,16 +293,26 @@ function parseNotification(payload, tz = 'Asia/Kolkata') {
   const text = `${title}\n${body}`.trim();
   if (!text) return { ok: false, reason: 'empty' };
 
-  if (OTP_RE.test(text)) return { ok: false, reason: 'otp' };
-  if (!AMOUNT_RE.test(text)) return { ok: false, reason: 'no_amount' };
+  if (SENSITIVE_RE.test(text)) {
+    return { ok: false, reason: OTP_REASON_RE.test(text) ? 'otp' : 'sensitive' };
+  }
   if (FAILED_RE.test(text)) return { ok: false, reason: 'failed_or_pending' };
   if (REMINDER_RE.test(text)) return { ok: false, reason: 'reminder_or_request' };
 
-  const strong = STRONG_TXN_RE.test(text);
+  const amount = pickAmount(text);
+  if (!amount) return { ok: false, reason: 'no_amount' };
+
+  const isUpiLite = UPI_LITE_TOPUP_RE.test(text) && TOPUP_SUCCESS_RE.test(text);
+  const strong =
+    STRONG_TXN_RE.test(text) ||
+    VERB_AMOUNT_RE.test(text) ||
+    DECIMAL_BEFORE_VERB_RE.test(text) ||
+    isUpiLite;
   if (!strong) return { ok: false, reason: 'not_transactional' };
+
   const isFormalAccountCredit = /\ba\/c\b/i.test(text) && /\bcredited\b/i.test(text);
   if (PROMO_RE.test(text) && !isFormalAccountCredit && (
-    /\b(?:offer|coupon|discount|use code|promo|scratch card|referral|refer (?:a )?friend|invite)\b|\b(?:get|upto|up to)\s+(?:₹|rs\.?|inr)/i.test(text) ||
+    /\b(?:offer|coupon|discount|use\s+code|promo|scratch\s*card|referral|refer\s+(?:a\s+)?friend|invite)\b|\b(?:get|upto|up\s+to)\s+(?:₹|rs\.?|inr)/i.test(text) ||
     !/\b(?:paid|sent|debited|credited|received|spent|withdrawn)\b/i.test(text)
   )) {
     return { ok: false, reason: 'promo' };
@@ -183,16 +321,25 @@ function parseNotification(payload, tz = 'Asia/Kolkata') {
   const creditPos = earliest(text, CREDIT_KEYWORDS);
   const debitPos = earliest(text, DEBIT_KEYWORDS);
   if (creditPos === Infinity && debitPos === Infinity) return { ok: false, reason: 'unknown_direction' };
-  const transaction_type = creditPos < debitPos ? 'CREDITED' : 'DEBITED';
+  const transaction_type = isUpiLite && !/\brefund(?:ed)?\b/i.test(text)
+    ? 'DEBITED'
+    : creditPos < debitPos ? 'CREDITED' : 'DEBITED';
 
-  const amount = pickAmount(text);
-  if (!amount) return { ok: false, reason: 'no_amount' };
-
-  const description = extractParty(title, body, transaction_type);
+  const description = sanitizeText(extractParty(title, body, transaction_type, isUpiLite)) ||
+    (isUpiLite ? 'UPI LITE Top-up' : 'UPI transaction');
   const category = categorize(description, transaction_type, text);
+  const ref_no = extractRefNo(text);
 
-  const at = parseReceivedAt(payload?.received_at);
-  const parts = tzParts(at, tz);
+  let at = parseReceivedAt(payload?.received_at);
+  let parts = tzParts(at, tz);
+  const smsDate = extractSmsDate(text);
+  if (smsDate && smsDate !== parts.date) {
+    const dayShiftMs = Date.parse(`${smsDate}T00:00:00Z`) - Date.parse(`${parts.date}T00:00:00Z`);
+    if (Number.isFinite(dayShiftMs)) {
+      at = new Date(at.getTime() + dayShiftMs);
+      parts = tzParts(at, tz);
+    }
+  }
 
   return {
     ok: true,
@@ -205,7 +352,8 @@ function parseNotification(payload, tz = 'Asia/Kolkata') {
     month_year: parts.monthYear,
     txn_at: at.toISOString(),
     source_app: sourceLabel(payload?.app_package),
+    ...(ref_no ? { ref_no } : {}),
   };
 }
 
-module.exports = { parseNotification, categorize, sourceLabel, STANDARD_CATEGORIES };
+module.exports = { parseNotification, categorize, sourceLabel, sanitizeText, STANDARD_CATEGORIES };

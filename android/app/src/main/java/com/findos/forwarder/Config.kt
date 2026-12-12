@@ -79,12 +79,14 @@ object Config {
         // SMS & Messaging Apps (where bank debit/credit SMS arrive)
         "com.google.android.apps.messaging",       // Google Messages
         "com.samsung.android.messaging",           // Samsung Messages
+        "com.sec.android.mms",                     // Samsung legacy / alternate MMS
         "com.android.mms",                         // Stock AOSP / OEM SMS
         "com.oplus.mms",                           // OnePlus / Oppo / Realme SMS
         "com.coloros.mms",                         // ColorOS SMS
         "com.oneplus.mms",                         // OnePlus OxygenOS SMS
         "com.miui.mms",                            // Xiaomi / Redmi / POCO SMS
         "com.vivo.mms",                            // Vivo / iQOO SMS
+        "com.transsion.mms",                       // Tecno / Infinix SMS
         "com.microsoft.android.smsorganizer",      // Microsoft SMS Organizer
         "com.truecaller",                          // Truecaller SMS
     )
@@ -125,12 +127,8 @@ object Config {
         }
     }
 
-    // Client-side privacy guard: OTPs and PINs never leave the phone.
-    fun looksSensitive(text: String): Boolean =
-        Regex(
-            """\b(otp|one[- ]time\s+(?:password|pin)|verification\s+code|do\s+not\s+share|never\s+share|cvv)\b""",
-            RegexOption.IGNORE_CASE,
-        ).containsMatchIn(text)
+    // Client-side privacy guard: OTPs, PINs, CVVs, and passwords never leave the phone.
+    fun looksSensitive(text: String): Boolean = TransactionParser.looksSensitive(text)
 
     fun save(ctx: Context, baseUrl: String, deviceKey: String) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -349,18 +347,8 @@ object Config {
     }
 
     /** Lightweight fallback amount & direction parser for Failed/Ignored previews. */
-    fun extractPreviewAmountAndType(text: String): Pair<Double?, String> {
-        val m = Regex("""(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
-            .find(text)
-        val amt = m?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-        val lower = text.lowercase(Locale.ROOT)
-        val type = when {
-            Regex("""\b(credited|received|paid\s+you|sent\s+you|deposited|refund)\b""").containsMatchIn(lower) -> "CREDITED"
-            Regex("""\b(debited|paid|sent|spent|withdrawn|deducted|transferred)\b""").containsMatchIn(lower) -> "DEBITED"
-            else -> ""
-        }
-        return amt to type
-    }
+    fun extractPreviewAmountAndType(text: String): Pair<Double?, String> =
+        TransactionParser.extractPreviewAmountAndType(text)
 
     /**
      * Parses QR or deep-link pairing payloads:

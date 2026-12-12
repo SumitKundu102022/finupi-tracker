@@ -1,6 +1,6 @@
 'use strict';
 const pool = require('../db');
-const { parseNotification } = require('./parser');
+const { parseNotification, sanitizeText } = require('./parser');
 const { findDuplicate } = require('./dedup');
 const { weeklyStats } = require('./stats');
 
@@ -16,7 +16,10 @@ async function ingestNotification(userId, payload, tz) {
   const parsed = parseNotification(payload, tz);
   if (!parsed.ok) return { status: 'ignored', reason: parsed.reason };
 
-  const raw = { title: String(payload.title ?? ''), body: String(payload.body ?? '') };
+  const raw = {
+    title: sanitizeText(payload.title ?? ''),
+    body: sanitizeText(payload.body ?? ''),
+  };
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

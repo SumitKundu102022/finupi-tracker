@@ -20,11 +20,22 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val base = Config.url(applicationContext)
         val key = Config.key(applicationContext)
         val pkg = inputData.getString("app_package").orEmpty()
-        val title = inputData.getString("title").orEmpty()
-        val body = inputData.getString("body").orEmpty()
+        val rawTitle = inputData.getString("title").orEmpty()
+        val rawBody = inputData.getString("body").orEmpty()
+        val receivedAt = inputData.getLong("received_at", System.currentTimeMillis())
 
-        val (fallbackAmt, fallbackType) = Config.extractPreviewAmountAndType("$title $body")
-        val fallbackLabel = title.ifBlank { body }.ifBlank { Config.appLabel(pkg) }
+        if (TransactionParser.looksSensitive("$rawTitle $rawBody")) {
+            Config.appendFilteredOtpLog(applicationContext, pkg)
+            return@withContext Result.failure()
+        }
+
+        val parsed = TransactionParser.parseTransaction(pkg, rawTitle, rawBody, receivedAt)
+            ?: return@withContext Result.failure()
+        val sanitized = TransactionParser.buildSanitizedPayload(parsed)
+
+        val fallbackAmt = parsed.amount.toDoubleOrNull()
+        val fallbackType = parsed.transactionType
+        val fallbackLabel = parsed.party.ifBlank { Config.appLabel(pkg) }
 
         if (base.isEmpty() || key.isEmpty()) {
             Config.recordSyncStatus(applicationContext, false, "Missing server URL or device key")
@@ -34,9 +45,9 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
         val json = JSONObject()
             .put("app_package", pkg)
-            .put("title", title)
-            .put("body", body)
-            .put("received_at", inputData.getLong("received_at", System.currentTimeMillis()))
+            .put("title", sanitized.title)
+            .put("body", sanitized.body)
+            .put("received_at", receivedAt)
 
         var conn: HttpURLConnection? = null
         try {

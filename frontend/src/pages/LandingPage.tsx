@@ -9,7 +9,7 @@ import FeedbackModal from '../components/FeedbackModal';
 
 const PREVIEW_TXNS = [
   { name: 'Swiggy', app: 'Google Pay', cat: 'Food', amount: '-₹250.00', credit: false, badge: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' },
-  { name: 'Rahul Sharma', app: 'PhonePe', cat: 'Income', amount: '+₹1,500.00', credit: true, badge: 'border border-[#124E3B] bg-[#0E2E24] text-[#10B981]' },
+  { name: 'Rahul Sharma', app: 'PhonePe', cat: 'Transfers', amount: '+₹1,500.00', credit: true, badge: 'border border-[#124E3B] bg-[#0E2E24] text-[#10B981]' },
   { name: 'Uber India', app: 'SuperPay', cat: 'Travel', amount: '-₹189.00', credit: false, badge: 'border border-sky-400/25 bg-sky-500/15 text-sky-300' },
   { name: 'Zomato', app: 'Bank SMS', cat: 'Food', amount: '-₹350.00', credit: false, badge: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' },
 ];

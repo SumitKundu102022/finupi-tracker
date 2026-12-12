@@ -41,7 +41,7 @@ class UpiNotificationListener : NotificationListenerService() {
 
         for ((body, isStackedLine) in candidates) {
             if (title.isEmpty() && body.isEmpty()) continue
-            if (Config.looksSensitive("$title $body")) {
+            if (TransactionParser.looksSensitive("$title $body")) {
                 val otpFingerprint = "$pkg|otp|${sbn.key}|${sbn.postTime}"
                 if (!Config.seenRecentlyOrMark(applicationContext, otpFingerprint)) {
                     Config.appendFilteredOtpLog(applicationContext, pkg)
@@ -49,10 +49,13 @@ class UpiNotificationListener : NotificationListenerService() {
                 continue
             }
 
+            val parsed = TransactionParser.parseTransaction(pkg, title, body, sbn.postTime) ?: continue
+            val sanitized = TransactionParser.buildSanitizedPayload(parsed)
+
             val fingerprint = if (isStackedLine) {
-                "$pkg|line|$title|$body"
+                "$pkg|line|${sanitized.title}|${sanitized.body}"
             } else {
-                "$pkg|${sbn.key}|${sbn.postTime}|$title|$body"
+                "$pkg|${sbn.key}|${sbn.postTime}|${sanitized.title}|${sanitized.body}"
             }
             if (Config.seenRecentlyOrMark(applicationContext, fingerprint)) continue
 
@@ -62,8 +65,8 @@ class UpiNotificationListener : NotificationListenerService() {
                 .setInputData(
                     workDataOf(
                         "app_package" to pkg,
-                        "title" to title,
-                        "body" to body,
+                        "title" to sanitized.title,
+                        "body" to sanitized.body,
                         "received_at" to sbn.postTime,
                     ),
                 )
