@@ -5,9 +5,11 @@ import { useAuth } from './lib/auth';
 import { fadeInUp, skeletonCrossfade } from './lib/motion';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LandingPage from './pages/LandingPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import FinDosLogo from './components/FinDosLogo';
-import { AuthPageSkeleton, Skeleton } from './components/Skeleton';
+import { AuthPageSkeleton, PasswordRecoverySkeleton, Skeleton } from './components/Skeleton';
 
 function HomeRoute() {
   const { user, loading } = useAuth();
@@ -39,19 +41,27 @@ function HomeRoute() {
   );
 }
 
-function GuestOnly({ mode, children }: { mode: 'signin' | 'signup'; children: ReactNode }) {
+function GuestOnly({
+  skeletonKey,
+  fallback,
+  children,
+}: {
+  skeletonKey: string;
+  fallback: ReactNode;
+  children: ReactNode;
+}) {
   const { user, loading } = useAuth();
   return (
     <AnimatePresence mode="wait">
       {loading ? (
         <motion.div
-          key={`guest-skeleton-${mode}`}
+          key={`guest-skeleton-${skeletonKey}`}
           variants={skeletonCrossfade}
           initial="hidden"
           animate="visible"
           exit="exit"
         >
-          <AuthPageSkeleton mode={mode} />
+          {fallback}
         </motion.div>
       ) : user ? (
         <Navigate to="/" replace />
@@ -72,7 +82,7 @@ export default function App() {
         <Route
           path="/login"
           element={
-            <GuestOnly mode="signin">
+            <GuestOnly skeletonKey="signin" fallback={<AuthPageSkeleton mode="signin" />}>
               <AuthPage mode="signin" />
             </GuestOnly>
           }
@@ -80,11 +90,20 @@ export default function App() {
         <Route
           path="/signup"
           element={
-            <GuestOnly mode="signup">
+            <GuestOnly skeletonKey="signup" fallback={<AuthPageSkeleton mode="signup" />}>
               <AuthPage mode="signup" />
             </GuestOnly>
           }
         />
+        <Route
+          path="/forgot-password"
+          element={
+            <GuestOnly skeletonKey="forgot-password" fallback={<PasswordRecoverySkeleton />}>
+              <ForgotPasswordPage />
+            </GuestOnly>
+          }
+        />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AnimatePresence>

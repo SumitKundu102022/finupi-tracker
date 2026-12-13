@@ -12,3 +12,15 @@ export const time12h = (hhmmss: string) => {
   const h12 = h24 % 12 || 12;
   return `${String(h12).padStart(2, '0')}:${m[2]}${m[3] ? `:${m[3]}` : ''} ${period}`;
 };
+export const maskEmail = (email: string) => {
+  const trimmed = email.trim();
+  const at = trimmed.lastIndexOf('@');
+  if (at <= 0) return trimmed;
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at);
+  if (local.length <= 3) {
+    const visible = local.length > 1 ? local.slice(-1) : '';
+    return `${'*'.repeat(Math.max(1, local.length - visible.length))}${visible}${domain}`;
+  }
+  return `${'*'.repeat(local.length - 3)}${local.slice(-3)}${domain}`;
+};

@@ -567,3 +567,40 @@ export function AuthPageSkeleton({ mode }: { mode: 'signin' | 'signup' }) {
     </motion.div>
   );
 }
+
+export function PasswordRecoverySkeleton({ showSecondInput = false }: { showSecondInput?: boolean }) {
+  return (
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      aria-label="Loading password recovery"
+      className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+    >
+      <div className="flex flex-1 flex-col px-4 py-8 pb-12">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between pb-8">
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="h-9 w-9 rounded-xl" />
+            <Skeleton className="h-5 w-16 rounded-md" />
+            <Skeleton className="hidden h-5 w-40 rounded-full sm:block" />
+          </div>
+          <Skeleton className="h-4 w-24 rounded-md" />
+        </div>
+
+        <div className="flex flex-1 items-center justify-center">
+          <motion.div variants={staggerItem} className="card-dark mx-auto w-full max-w-md space-y-5 px-6 py-8 sm:px-8">
+            <Skeleton className="mx-auto h-7 w-44 rounded-lg" />
+            <Skeleton className="mx-auto h-12 w-12 rounded-2xl" />
+            <Skeleton className="mx-auto h-4 w-64 max-w-full rounded-md" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+            {showSecondInput && <Skeleton className="h-10 w-full rounded-xl" />}
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="mx-auto h-3.5 w-28 rounded-md" />
+          </motion.div>
+        </div>
+      </div>
+
+      <FooterSkeleton />
+    </motion.div>
+  );
+}

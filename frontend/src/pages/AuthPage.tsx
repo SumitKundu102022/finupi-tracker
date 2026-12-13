@@ -128,9 +128,21 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             />
           </label>
 
-          <label className="block text-sm font-medium text-[#CBD5E1]">Password
+          <div className="block text-sm font-medium text-[#CBD5E1]">
+            <div className="flex items-center justify-between">
+              <label htmlFor="auth-password">Password</label>
+              {!isSignup && (
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-[#10B981] transition hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              )}
+            </div>
             <div className="relative mt-1">
               <input
+                id="auth-password"
                 className="input pr-16 font-normal"
                 type={showPwd ? 'text' : 'password'}
                 placeholder="At least 8 characters"
@@ -148,7 +160,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 {showPwd ? 'Hide' : 'Show'}
               </button>
             </div>
-          </label>
+          </div>
 
           {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
 
