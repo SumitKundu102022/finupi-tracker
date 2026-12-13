@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import FinDosLogo from '../components/FinDosLogo';
+import Footer from '../components/Footer';
 import MobileDrawer, { HamburgerButton } from '../components/MobileDrawer';
 import ProfileMenu, { initialsOf } from '../components/ProfileMenu';
 import AccountModal from '../components/AccountModal';
@@ -50,7 +51,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B1018] text-[#F8FAFC]">
+    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#1F2A38] bg-[#0B1018]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5">
@@ -377,26 +378,7 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-[#1F2A38] bg-[#0B1018]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-[#94A3B8]">
-          <FinDosLogo size="sm" />
-          <div className="flex items-center gap-4">
-            {user ? (
-              <Link to="/" className="hover:text-[#F8FAFC]">Dashboard</Link>
-            ) : (
-              <>
-                <Link to="/login" className="hover:text-[#F8FAFC]">Sign in</Link>
-                <Link to="/signup" className="hover:text-[#F8FAFC]">Create account</Link>
-              </>
-            )}
-            {apkUrl && (
-              <a href={apkUrl} target="_blank" rel="noreferrer" className="text-[#10B981] hover:underline">
-                Download FinDos APK
-              </a>
-            )}
-          </div>
-        </div>
-      </footer>
+      <Footer />
 
       {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}

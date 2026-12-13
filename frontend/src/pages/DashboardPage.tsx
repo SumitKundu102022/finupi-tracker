@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { monthLabel } from '../lib/format';
 import type { Dashboard, DeviceKey, MetaInfo } from '../lib/types';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import KpiCards from '../components/KpiCards';
 import Charts from '../components/Charts';
 import TransactionsTable from '../components/TransactionsTable';
@@ -118,7 +119,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B1018] text-[#F8FAFC]">
+    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
       {user && (
         <Navbar
           user={user}
@@ -142,7 +143,7 @@ export default function DashboardPage() {
         />
       )}
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#F8FAFC]">
@@ -213,6 +214,8 @@ export default function DashboardPage() {
           )}
         </section>
       </main>
+
+      <Footer />
 
       {data?.needs_setup && activeMonth === (data.available_months?.[0] ?? activeMonth) && !editingMonth && (
         <MonthlySetupModal monthYear={data.month_year} onSaved={refresh} />

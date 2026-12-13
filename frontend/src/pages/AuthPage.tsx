@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import FinDosLogo from '../components/FinDosLogo';
+import Footer from '../components/Footer';
 
 export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const { signIn, signUp } = useAuth();
@@ -32,15 +33,16 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B1018] px-4 py-8 text-[#F8FAFC]">
-      <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
-        <Link to="/"><FinDosLogo showTag /></Link>
-        <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
-          ← Back to home
-        </Link>
-      </div>
+    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
+      <div className="flex-1 px-4 py-8 pb-12">
+        <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
+          <Link to="/"><FinDosLogo showTag /></Link>
+          <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
+            ← Back to home
+          </Link>
+        </div>
 
-      <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2">
+        <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2">
         <div className="hidden space-y-5 pr-4 lg:block">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#124E3B] bg-[#0E2E24] px-3 py-1 text-xs font-medium text-[#10B981]">
             FinDos Personal Finance
@@ -133,9 +135,12 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             ) : (
               <>New to FinDos? <Link className="font-medium text-[#10B981] hover:underline" to="/signup">Create an account</Link></>
             )}
-          </p>
-        </form>
+            </p>
+          </form>
+        </div>
       </div>
+
+      <Footer />
     </div>
   );
 }

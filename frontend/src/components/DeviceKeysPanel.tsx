@@ -98,10 +98,10 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
   return (
     <div className="card-dark space-y-4">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-semibold text-[#F8FAFC]">Phone sync keys (FinDos)</h2>
+            <h2 className="text-base font-semibold text-[#F8FAFC]">Phone sync keys</h2>
             <span className="rounded-full border border-[#243142] bg-[#18212E] px-2.5 py-0.5 text-xs font-medium text-[#94A3B8] tabular-nums">
               {activeCount} active
             </span>
@@ -116,7 +116,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
             href={apkUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399]"
+            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399] sm:w-auto"
           >
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
               <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
@@ -125,7 +125,7 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
             Download FinDos APK
           </a>
         ) : (
-          <span className="rounded-xl border border-[#243142] bg-[#0F1620] px-3 py-1.5 text-xs font-medium text-[#94A3B8]">
+          <span className="self-start rounded-xl border border-[#243142] bg-[#0F1620] px-3 py-1.5 text-xs font-medium text-[#94A3B8]">
             APK source in <code>android/</code>
           </span>
         )}
