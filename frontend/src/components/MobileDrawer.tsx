@@ -1,4 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { drawerPanelVariants, modalBackdropVariants, tactileProps } from '../lib/motion';
 
 interface HamburgerButtonProps {
   open: boolean;
@@ -9,18 +11,19 @@ interface HamburgerButtonProps {
 
 export function HamburgerButton({ open, controls, onClick, className = '' }: HamburgerButtonProps) {
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onClick}
       aria-label="Open menu"
       aria-expanded={open}
       aria-controls={controls}
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#F8FAFC] transition hover:bg-[#1F2A38] ${className}`}
+      {...tactileProps()}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#F8FAFC] transition-colors hover:bg-[#1F2A38] ${className}`}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 6.75h16M4 12h16M4 17.25h16" />
       </svg>
-    </button>
+    </motion.button>
   );
 }
 
@@ -81,49 +84,58 @@ export default function MobileDrawer({
   }, [open, expandMediaQuery, onClose]);
 
   return (
-    <>
-      <div
-        className={`fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] transition-opacity duration-200 ${
-          open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      <aside
-        id={id}
-        role="dialog"
-        aria-modal="true"
-        aria-label={ariaLabel}
-        aria-hidden={!open}
-        className={`fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] flex-col border-l border-[#1F2A38] bg-[#131A24] text-[#F8FAFC] shadow-2xl shadow-black/60 transition-all duration-200 ease-out ${
-          open ? 'visible translate-x-0' : 'invisible translate-x-full'
-        }`}
-      >
-        <div className="flex items-center justify-between border-b border-[#1F2A38] px-5 py-3.5">
-          <div className="min-w-0">{header}</div>
-          <button
-            type="button"
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            key="drawer-backdrop"
+            variants={modalBackdropVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px]"
             onClick={onClose}
-            tabIndex={open ? undefined : -1}
-            aria-label="Close navigation menu"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+            aria-hidden="true"
+          />
 
-        <div className="flex flex-1 flex-col overflow-y-auto px-4 py-4">
-          <div>{children}</div>
-          {footer && (
-            <div className="mt-auto pt-6">
-              <div className="border-t border-[#1F2A38] pt-4">{footer}</div>
+          <motion.aside
+            key="drawer-panel"
+            id={id}
+            role="dialog"
+            aria-modal="true"
+            aria-label={ariaLabel}
+            variants={drawerPanelVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] flex-col border-l border-[#1F2A38] bg-[#131A24] text-[#F8FAFC] shadow-2xl shadow-black/60"
+          >
+            <div className="flex items-center justify-between border-b border-[#1F2A38] px-5 py-3.5">
+              <div className="min-w-0">{header}</div>
+              <motion.button
+                type="button"
+                onClick={onClose}
+                aria-label="Close navigation menu"
+                {...tactileProps()}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition-colors hover:bg-[#1F2A38] hover:text-[#F8FAFC]"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </motion.button>
             </div>
-          )}
-        </div>
-      </aside>
-    </>
+
+            <div className="flex flex-1 flex-col overflow-y-auto px-4 py-4">
+              <div>{children}</div>
+              {footer && (
+                <div className="mt-auto pt-6">
+                  <div className="border-t border-[#1F2A38] pt-4">{footer}</div>
+                </div>
+              )}
+            </div>
+          </motion.aside>
+        </>
+      )}
+    </AnimatePresence>
   );
 }

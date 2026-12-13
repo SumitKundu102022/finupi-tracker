@@ -1,7 +1,10 @@
+import { motion } from 'framer-motion';
+import { tactileProps } from '../lib/motion';
+import AnimatedModal from './AnimatedModal';
+
 export default function HelpModal({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="card-dark max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto">
+    <AnimatedModal onClose={onClose} panelClassName="card-dark max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-[#F8FAFC]">FinDos Help &amp; Setup Guide</h2>
@@ -40,9 +43,8 @@ export default function HelpModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="flex justify-end">
-          <button type="button" onClick={onClose} className="btn-primary">Got it</button>
+          <motion.button type="button" onClick={onClose} className="btn-primary" {...tactileProps()}>Got it</motion.button>
         </div>
-      </div>
-    </div>
+    </AnimatedModal>
   );
 }

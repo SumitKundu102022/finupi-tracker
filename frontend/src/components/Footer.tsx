@@ -9,28 +9,31 @@ export default function Footer() {
 
   return (
     <footer className="mt-auto border-t border-[#1F2A38] bg-[#0B1018]">
-      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-6 text-sm text-[#94A3B8] sm:flex-row sm:items-center">
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <Link to="/" className="w-fit focus:outline-none" aria-label="FinDos home">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3.5 px-4 py-5 text-sm text-[#94A3B8] md:flex-row md:items-center md:justify-between md:py-6">
+        <div className="flex w-full items-center justify-between gap-3 md:w-auto md:justify-start">
+          <Link to="/" className="shrink-0 focus:outline-none" aria-label="FinDos home">
             <FinDosLogo size="sm" />
           </Link>
-          <span className="hidden text-[#243142] sm:inline" aria-hidden="true">·</span>
-          <p className="text-xs text-[#64748B]">
+          <span className="hidden text-[#243142] md:inline" aria-hidden="true">·</span>
+          <p className="text-right text-[11px] text-[#64748B] sm:text-xs md:text-left">
             &copy; {year} FinDos. All rights reserved.
           </p>
         </div>
 
-        <nav className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Footer navigation">
+        <nav
+          className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-2 text-xs sm:gap-x-4 sm:text-sm md:w-auto md:justify-end md:gap-x-5"
+          aria-label="Footer navigation"
+        >
           {user ? (
             <>
-              <Link to="/" className="transition hover:text-[#F8FAFC]">Dashboard</Link>
-              <Link to="/welcome" className="transition hover:text-[#F8FAFC]">About</Link>
+              <Link to="/" className="whitespace-nowrap transition hover:text-[#F8FAFC]">Dashboard</Link>
+              <Link to="/welcome" className="whitespace-nowrap transition hover:text-[#F8FAFC]">About</Link>
             </>
           ) : (
             <>
-              <Link to="/" className="transition hover:text-[#F8FAFC]">Home</Link>
-              <Link to="/login" className="transition hover:text-[#F8FAFC]">Sign in</Link>
-              <Link to="/signup" className="transition hover:text-[#F8FAFC]">Create account</Link>
+              <Link to="/" className="whitespace-nowrap transition hover:text-[#F8FAFC]">Home</Link>
+              <Link to="/login" className="whitespace-nowrap transition hover:text-[#F8FAFC]">Sign in</Link>
+              <Link to="/signup" className="whitespace-nowrap transition hover:text-[#F8FAFC]">Create account</Link>
             </>
           )}
           {apkUrl && (
@@ -38,7 +41,7 @@ export default function Footer() {
               href={apkUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-[#10B981] transition hover:underline"
+              className="whitespace-nowrap text-[#10B981] transition hover:underline"
             >
               Download FinDos APK
             </a>

@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
+import { fadeInUp, skeletonCrossfade, staggerContainer, staggerItem, tactileProps } from '../lib/motion';
 import FinDosLogo from '../components/FinDosLogo';
 import Footer from '../components/Footer';
+import { AuthPageSkeleton } from '../components/Skeleton';
 
 export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
-  const { signIn, signUp } = useAuth();
+  const { loading: authLoading, signIn, signUp } = useAuth();
   const nav = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -33,39 +36,63 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
-      <div className="flex-1 px-4 py-8 pb-12">
-        <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
-          <Link to="/"><FinDosLogo showTag /></Link>
-          <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
-            ← Back to home
-          </Link>
-        </div>
-
-        <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2">
-        <div className="hidden space-y-5 pr-4 lg:block">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#124E3B] bg-[#0E2E24] px-3 py-1 text-xs font-medium text-[#10B981]">
-            FinDos Personal Finance
-          </span>
-          <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC]">
-            {isSignup ? 'Start syncing your UPI payments in minutes.' : 'Welcome back to your FinDos ledger.'}
-          </h1>
-          <p className="text-sm leading-relaxed text-[#94A3B8]">
-            Monitor monthly balance, stay ahead of weekly spend margins, and review every auto-captured UPI transaction in one clean dashboard.
-          </p>
-          <div className="grid gap-3 pt-2 text-sm text-[#94A3B8]">
-            <div className="rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
-              <p className="font-medium text-[#F8FAFC]">QR-Code Android Pairing</p>
-              <p className="text-xs text-[#64748B]">Connect your phone in seconds with a revocable device key.</p>
+    <AnimatePresence mode="wait">
+      {authLoading ? (
+        <motion.div
+          key={`auth-skeleton-${mode}`}
+          variants={skeletonCrossfade}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+        >
+          <AuthPageSkeleton mode={mode} />
+        </motion.div>
+      ) : (
+        <motion.div
+          key={`auth-content-${mode}`}
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+          className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+        >
+          <div className="flex-1 px-4 py-8 pb-12">
+            <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
+              <Link to="/"><FinDosLogo showTag /></Link>
+              <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
+                ← Back to home
+              </Link>
             </div>
-            <div className="rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
-              <p className="font-medium text-[#F8FAFC]">Private by Design</p>
-              <p className="text-xs text-[#64748B]">OTPs are blocked on-device and access tokens stay in memory.</p>
-            </div>
-          </div>
-        </div>
 
-        <form onSubmit={submit} className="card-dark mx-auto w-full max-w-md space-y-4">
+            <motion.div
+              variants={staggerContainer}
+              initial="hidden"
+              animate="visible"
+              className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2"
+            >
+              <motion.div variants={staggerItem} className="hidden space-y-5 pr-4 lg:block">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#124E3B] bg-[#0E2E24] px-3 py-1 text-xs font-medium text-[#10B981]">
+                  FinDos Personal Finance
+                </span>
+                <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC]">
+                  {isSignup ? 'Start syncing your UPI payments in minutes.' : 'Welcome back to your FinDos ledger.'}
+                </h1>
+                <p className="text-sm leading-relaxed text-[#94A3B8]">
+                  Monitor monthly balance, stay ahead of weekly spend margins, and review every auto-captured UPI transaction in one clean dashboard.
+                </p>
+                <div className="grid gap-3 pt-2 text-sm text-[#94A3B8]">
+                  <div className="rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
+                    <p className="font-medium text-[#F8FAFC]">QR-Code Android Pairing</p>
+                    <p className="text-xs text-[#64748B]">Connect your phone in seconds with a revocable device key.</p>
+                  </div>
+                  <div className="rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
+                    <p className="font-medium text-[#F8FAFC]">Private by Design</p>
+                    <p className="text-xs text-[#64748B]">OTPs are blocked on-device and access tokens stay in memory.</p>
+                  </div>
+                </div>
+              </motion.div>
+
+              <motion.form variants={staggerItem} onSubmit={submit} className="card-dark mx-auto w-full max-w-md space-y-4">
           <div>
             <h2 className="text-xl font-semibold text-[#F8FAFC]">
               {isSignup ? 'Create your FinDos account' : 'Sign in to FinDos'}
@@ -125,22 +152,24 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
 
           {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
 
-          <button className="btn-primary w-full py-2.5" disabled={busy}>
+          <motion.button className="btn-primary w-full py-2.5" disabled={busy} {...tactileProps(busy)}>
             {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
-          </button>
+          </motion.button>
 
-          <p className="text-center text-sm text-[#94A3B8]">
-            {isSignup ? (
-              <>Already have an account? <Link className="font-medium text-[#10B981] hover:underline" to="/login">Sign in</Link></>
-            ) : (
-              <>New to FinDos? <Link className="font-medium text-[#10B981] hover:underline" to="/signup">Create an account</Link></>
-            )}
-            </p>
-          </form>
-        </div>
-      </div>
+                <p className="text-center text-sm text-[#94A3B8]">
+                  {isSignup ? (
+                    <>Already have an account? <Link className="font-medium text-[#10B981] hover:underline" to="/login">Sign in</Link></>
+                  ) : (
+                    <>New to FinDos? <Link className="font-medium text-[#10B981] hover:underline" to="/signup">Create an account</Link></>
+                  )}
+                </p>
+              </motion.form>
+            </motion.div>
+          </div>
 
-      <Footer />
-    </div>
+          <Footer />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

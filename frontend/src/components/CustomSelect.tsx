@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { scalePopover, tactileProps } from '../lib/motion';
 
 export interface SelectOption {
   value: string;
@@ -84,53 +86,63 @@ export default function CustomSelect({
     setOpen((v) => !v);
   };
 
-  const menu = open && coords
+  const menu = typeof document !== 'undefined'
     ? createPortal(
-        <div
-          ref={menuRef}
-          role="listbox"
-          aria-label={ariaLabel || label}
-          style={{
-            position: 'fixed',
-            top: coords.openUp ? undefined : coords.top,
-            bottom: coords.openUp ? window.innerHeight - coords.top : undefined,
-            left: coords.left,
-            width: coords.width,
-            zIndex: 60,
-          }}
-          className="max-h-60 overflow-y-auto rounded-2xl border border-[#1F2A38] bg-[#131A24] p-1.5 shadow-2xl shadow-black/50"
-        >
-          {options.map((opt) => {
-            const active = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                  active
-                    ? 'bg-[#0E2E24] font-semibold text-[#10B981]'
-                    : 'font-medium text-[#CBD5E1] hover:bg-[#18212E] hover:text-[#F8FAFC]'
-                }`}
-              >
-                <span className="flex items-center gap-2 truncate">
-                  {opt.dotClass && <span className={`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`} />}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {active && (
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0 text-[#10B981]" aria-hidden="true">
-                    <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>,
+        <AnimatePresence>
+          {open && coords && (
+            <motion.div
+              key="custom-select-menu"
+              ref={menuRef}
+              role="listbox"
+              aria-label={ariaLabel || label}
+              variants={scalePopover}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              style={{
+                position: 'fixed',
+                top: coords.openUp ? undefined : coords.top,
+                bottom: coords.openUp ? window.innerHeight - coords.top : undefined,
+                left: coords.left,
+                width: coords.width,
+                zIndex: 60,
+                transformOrigin: coords.openUp ? 'bottom center' : 'top center',
+              }}
+              className="max-h-60 overflow-y-auto rounded-2xl border border-[#1F2A38] bg-[#131A24] p-1.5 shadow-2xl shadow-black/50"
+            >
+              {options.map((opt) => {
+                const active = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+                      active
+                        ? 'bg-[#0E2E24] font-semibold text-[#10B981]'
+                        : 'font-medium text-[#CBD5E1] hover:bg-[#18212E] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      {opt.dotClass && <span className={`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`} />}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
+                    {active && (
+                      <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0 text-[#10B981]" aria-hidden="true">
+                        <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>,
         document.body
       )
     : null;
@@ -138,7 +150,7 @@ export default function CustomSelect({
   if (variant === 'pill') {
     return (
       <>
-        <button
+        <motion.button
           ref={triggerRef}
           type="button"
           disabled={disabled}
@@ -146,7 +158,8 @@ export default function CustomSelect({
           aria-expanded={open}
           aria-label={ariaLabel}
           onClick={toggle}
-          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-[#10B981]/50 disabled:opacity-50 ${pillClassName}`}
+          {...tactileProps(disabled)}
+          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-3 pr-2 text-xs font-medium outline-none transition-colors focus:ring-2 focus:ring-[#10B981]/50 disabled:opacity-50 ${pillClassName}`}
         >
           <span>{selected?.label ?? value}</span>
           <svg
@@ -157,7 +170,7 @@ export default function CustomSelect({
           >
             <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
           </svg>
-        </button>
+        </motion.button>
         {menu}
       </>
     );

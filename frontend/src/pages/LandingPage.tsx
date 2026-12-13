@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
+import { fadeInUp, skeletonCrossfade, staggerContainer, staggerItem } from '../lib/motion';
 import FinDosLogo from '../components/FinDosLogo';
 import Footer from '../components/Footer';
 import MobileDrawer, { HamburgerButton } from '../components/MobileDrawer';
@@ -8,6 +10,7 @@ import ProfileMenu, { initialsOf } from '../components/ProfileMenu';
 import AccountModal from '../components/AccountModal';
 import HelpModal from '../components/HelpModal';
 import FeedbackModal from '../components/FeedbackModal';
+import { LandingPageSkeleton } from '../components/Skeleton';
 
 const PREVIEW_TXNS = [
   { name: 'Swiggy', app: 'Google Pay', cat: 'Food', amount: '-₹250.00', credit: false, badge: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]' },
@@ -28,7 +31,7 @@ const SUPPORTED_APPS = [
 ];
 
 export default function LandingPage() {
-  const { user, signOut } = useAuth();
+  const { user, loading: authLoading, signOut } = useAuth();
   const nav = useNavigate();
   const [showAccount, setShowAccount] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -51,7 +54,26 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
+    <AnimatePresence mode="wait">
+      {authLoading ? (
+        <motion.div
+          key="landing-skeleton"
+          variants={skeletonCrossfade}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+        >
+          <LandingPageSkeleton />
+        </motion.div>
+      ) : (
+        <motion.div
+          key="landing-content"
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+          className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+        >
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#1F2A38] bg-[#0B1018]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5">
@@ -225,27 +247,27 @@ export default function LandingPage() {
             in real time—without typing a single entry.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
             {user ? (
-              <Link to="/" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20">
+              <Link to="/" className="btn-primary w-full px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20 sm:w-auto">
                 Go to Dashboard
               </Link>
             ) : (
-              <>
-                <Link to="/signup" className="btn-primary px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20">
+              <div className="grid w-full grid-cols-1 gap-3 sm:inline-grid sm:w-auto sm:auto-cols-fr sm:grid-flow-col">
+                <Link to="/signup" className="btn-primary whitespace-nowrap px-5 py-2.5 text-base shadow-sm shadow-[#10B981]/20">
                   Create free account
                 </Link>
-                <Link to="/login" className="btn-ghost px-5 py-2.5 text-base">
+                <Link to="/login" className="btn-ghost whitespace-nowrap px-5 py-2.5 text-base">
                   Sign in
                 </Link>
-              </>
+              </div>
             )}
             {apkUrl && (
               <a
                 href={apkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#124E3B] bg-[#0E2E24] px-4 py-2.5 text-sm font-medium text-[#10B981] transition hover:bg-[#124E3B]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#124E3B] bg-[#0E2E24] px-4 py-2.5 text-sm font-medium text-[#10B981] transition hover:bg-[#124E3B] sm:w-auto"
               >
                 Download FinDos APK
               </a>
@@ -290,10 +312,20 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-4 space-y-2">
+            <motion.div
+              variants={staggerContainer}
+              initial="hidden"
+              animate="visible"
+              className="mt-4 space-y-2"
+            >
               <p className="text-xs font-medium uppercase tracking-wider text-[#64748B]">Live captured notifications</p>
               {PREVIEW_TXNS.map((t) => (
-                <div key={t.name + t.amount} className="flex items-center justify-between rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 text-sm">
+                <motion.div
+                  key={t.name + t.amount}
+                  variants={staggerItem}
+                  whileHover={{ x: 2 }}
+                  className="flex items-center justify-between rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 text-sm transition-colors hover:border-[#2C3C52]"
+                >
                   <div className="min-w-0">
                     <p className="truncate font-medium text-[#F8FAFC]">{t.name}</p>
                     <p className="text-[11px] text-[#64748B]">{t.app}</p>
@@ -304,9 +336,9 @@ export default function LandingPage() {
                       {t.amount}
                     </span>
                   </div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -336,13 +368,20 @@ export default function LandingPage() {
                 desc: 'Transactions appear automatically with smart categories, duplicate removal, and weekly budget alerts.',
               },
             ].map((item) => (
-              <div key={item.step} className="card-dark space-y-2">
+              <motion.div
+                key={item.step}
+                variants={fadeInUp}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.2 }}
+                className="card-dark space-y-2 transition-colors hover:border-[#2C3C52]"
+              >
                 <span className="inline-block rounded-lg border border-[#124E3B] bg-[#0E2E24] px-2.5 py-1 text-xs font-bold text-[#10B981]">
                   STEP {item.step}
                 </span>
                 <h3 className="text-base font-semibold text-[#F8FAFC]">{item.title}</h3>
                 <p className="text-sm text-[#94A3B8]">{item.desc}</p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -380,9 +419,13 @@ export default function LandingPage() {
       {/* Footer */}
       <Footer />
 
-      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
-      {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
-    </div>
+      <AnimatePresence>
+        {showAccount && <AccountModal key="landing-account" onClose={() => setShowAccount(false)} />}
+        {showHelp && <HelpModal key="landing-help" onClose={() => setShowHelp(false)} />}
+        {showFeedback && <FeedbackModal key="landing-feedback" onClose={() => setShowFeedback(false)} />}
+      </AnimatePresence>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { scalePopover, tactileProps } from '../lib/motion';
 import type { User } from '../lib/types';
 
 export function initialsOf(name: string) {
@@ -60,7 +62,7 @@ export default function ProfileMenu({
 
   return (
     <div className="relative" ref={wrapRef}>
-      <button
+      <motion.button
         type="button"
         onClick={() => {
           if (!open) onBeforeOpen?.();
@@ -68,7 +70,8 @@ export default function ProfileMenu({
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full border border-[#243142] bg-[#18212E] py-1 pl-1 pr-2.5 text-sm transition hover:bg-[#1F2A38]"
+        {...tactileProps()}
+        className="flex items-center gap-2 rounded-full border border-[#243142] bg-[#18212E] py-1 pl-1 pr-2.5 text-sm transition-colors hover:bg-[#1F2A38]"
       >
         <span className="relative grid h-7 w-7 place-items-center rounded-full bg-[#10B981] text-xs font-bold text-[#052E16]">
           {initialsOf(user.name)}
@@ -82,20 +85,27 @@ export default function ProfileMenu({
         <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F8FAFC] sm:inline">
           {user.name}
         </span>
-        <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#94A3B8]" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="currentColor" className={`h-4 w-4 text-[#94A3B8] transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden="true">
           <path
             fillRule="evenodd"
             d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
             clipRule="evenodd"
           />
         </svg>
-      </button>
+      </motion.button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-40 mt-2 w-64 rounded-2xl border border-[#1F2A38] bg-[#131A24] py-2 shadow-2xl shadow-black/50"
-        >
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="profile-menu"
+            role="menu"
+            variants={scalePopover}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            style={{ transformOrigin: 'top right' }}
+            className="absolute right-0 z-40 mt-2 w-64 rounded-2xl border border-[#1F2A38] bg-[#131A24] py-2 shadow-2xl shadow-black/50"
+          >
           <div className="border-b border-[#1F2A38] px-4 py-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-sm font-semibold text-[#F8FAFC]">{user.name}</p>
@@ -158,17 +168,18 @@ export default function ProfileMenu({
           )}
 
           <div className="border-t border-[#1F2A38] pt-1">
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onSignOut(); }}
-              className="block w-full px-4 py-2 text-left text-sm font-medium text-[#F87171] hover:bg-[#2A161B]"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setOpen(false); onSignOut(); }}
+                className="block w-full px-4 py-2 text-left text-sm font-medium text-[#F87171] hover:bg-[#2A161B]"
+              >
+                Sign out
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

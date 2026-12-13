@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { monthLabel } from '../lib/format';
+import { fadeInUp, skeletonCrossfade, staggerContainer, staggerItem, tactileProps } from '../lib/motion';
 import type { Dashboard, DeviceKey, MetaInfo } from '../lib/types';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -16,6 +18,7 @@ import SettingsModal from '../components/SettingsModal';
 import HelpModal from '../components/HelpModal';
 import FeedbackModal from '../components/FeedbackModal';
 import SuperAdminPinModal from '../components/SuperAdminPinModal';
+import { ChartsSkeleton, KpiCardsSkeleton } from '../components/Skeleton';
 
 const POLL_MS = 10_000;
 const DEV_TOKEN_KEY = 'findos_dev_token';
@@ -154,101 +157,170 @@ export default function DashboardPage() {
             </p>
           </div>
           {data && (
-            <button
+            <motion.button
               type="button"
               onClick={() => setEditingMonth(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#10B981] px-4 text-xs font-semibold text-[#052E16] shadow-sm transition hover:bg-[#34D399]"
+              {...tactileProps()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#10B981] px-4 text-xs font-semibold text-[#052E16] shadow-sm transition-colors hover:bg-[#34D399]"
             >
               <span>{data.needs_setup ? '+ Set up month' : 'Edit month setup'}</span>
-            </button>
+            </motion.button>
           )}
         </div>
 
         {error && <p role="alert" className="rounded-2xl border border-[#4C1D24] bg-[#2A161B] px-4 py-2.5 text-sm text-[#F87171]">{error}</p>}
 
-        {data?.needs_setup && (
-          <div className="card-dark flex flex-wrap items-center justify-between gap-3 border-[#124E3B] bg-[#0E2E24]/60">
-            <div>
-              <h2 className="font-semibold text-[#F8FAFC]">Set up {monthLabel(data.month_year)}</h2>
-              <p className="text-sm text-[#94A3B8]">
-                Add your opening balance and weekly spending margin to view KPIs and charts for this month.
-              </p>
-            </div>
-            <button type="button" className="rounded-full bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#052E16] transition hover:bg-[#34D399]" onClick={() => setEditingMonth(true)}>
-              Set up month
-            </button>
-          </div>
-        )}
-
-        {data && !data.needs_setup && data.kpis && (
-          <section id="kpi-section" className="space-y-5">
-            <KpiCards
-              kpis={data.kpis}
-              startingBalance={data.config?.starting_balance}
-              onOpenMonthSetup={() => setEditingMonth(true)}
-              onJumpTransactions={() => scrollToSection('transactions-section')}
-            />
-            <Charts data={data} />
-          </section>
-        )}
-
-        <section id="transactions-section">
-          <TransactionsTable
-            refreshKey={tick}
-            monthFilter={scopeToMonth && activeMonth ? activeMonth : undefined}
-            onChanged={refresh}
-          />
-        </section>
-
-        <section id="phone-sync-section" className={`grid gap-4 ${devUnlocked && devVisible ? 'lg:grid-cols-2' : ''}`}>
-          <DeviceKeysPanel
-            onKeysChanged={setDeviceKeys}
-            showIngestEndpoint={devUnlocked && devVisible}
-          />
-          {devUnlocked && devVisible && (
-            <SimulatorPanel
-              devToken={devToken}
-              onIngested={refresh}
-              onAuthExpired={handleLockDeveloperMode}
-            />
+        <AnimatePresence>
+          {data?.needs_setup && (
+            <motion.div
+              key="needs-setup-banner"
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              layout="position"
+              className="card-dark flex flex-wrap items-center justify-between gap-3 border-[#124E3B] bg-[#0E2E24]/60"
+            >
+              <div>
+                <h2 className="font-semibold text-[#F8FAFC]">Set up {monthLabel(data.month_year)}</h2>
+                <p className="text-sm text-[#94A3B8]">
+                  Add your opening balance and weekly spending margin to view KPIs and charts for this month.
+                </p>
+              </div>
+              <motion.button
+                type="button"
+                onClick={() => setEditingMonth(true)}
+                {...tactileProps()}
+                className="rounded-full bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#052E16] transition-colors hover:bg-[#34D399]"
+              >
+                Set up month
+              </motion.button>
+            </motion.div>
           )}
+        </AnimatePresence>
+
+        <section id="kpi-section" className="space-y-5">
+          <AnimatePresence mode="wait">
+            {!data && !error ? (
+              <motion.div
+                key="dashboard-skeleton"
+                variants={skeletonCrossfade}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="space-y-5"
+              >
+                <KpiCardsSkeleton />
+                <ChartsSkeleton />
+              </motion.div>
+            ) : data && !data.needs_setup && data.kpis ? (
+              <motion.div
+                key={`dashboard-content-${data.month_year}`}
+                variants={fadeInUp}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="space-y-5"
+              >
+                <KpiCards
+                  kpis={data.kpis}
+                  startingBalance={data.config?.starting_balance}
+                  onOpenMonthSetup={() => setEditingMonth(true)}
+                  onJumpTransactions={() => scrollToSection('transactions-section')}
+                />
+                <Charts data={data} />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </section>
+
+        <motion.div
+          variants={staggerContainer}
+          initial="hidden"
+          animate="visible"
+          className="space-y-5"
+        >
+          <motion.section id="transactions-section" variants={staggerItem}>
+            <TransactionsTable
+              refreshKey={tick}
+              monthFilter={scopeToMonth && activeMonth ? activeMonth : undefined}
+              onChanged={refresh}
+            />
+          </motion.section>
+
+          <motion.section
+            id="phone-sync-section"
+            variants={staggerItem}
+            layout="position"
+            className={`grid gap-4 ${devUnlocked && devVisible ? 'lg:grid-cols-2' : ''}`}
+          >
+            <motion.div layout="position">
+              <DeviceKeysPanel
+                onKeysChanged={setDeviceKeys}
+                showIngestEndpoint={devUnlocked && devVisible}
+              />
+            </motion.div>
+            <AnimatePresence>
+              {devUnlocked && devVisible && (
+                <motion.div
+                  key="simulator-panel"
+                  variants={fadeInUp}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  layout="position"
+                >
+                  <SimulatorPanel
+                    devToken={devToken}
+                    onIngested={refresh}
+                    onAuthExpired={handleLockDeveloperMode}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.section>
+        </motion.div>
       </main>
 
       <Footer />
 
-      {data?.needs_setup && activeMonth === (data.available_months?.[0] ?? activeMonth) && !editingMonth && (
-        <MonthlySetupModal monthYear={data.month_year} onSaved={refresh} />
-      )}
-      {editingMonth && data && (
-        <MonthlySetupModal
-          monthYear={data.month_year}
-          initial={data.needs_setup ? undefined : data.config}
-          dismissible
-          onClose={() => setEditingMonth(false)}
-          onSaved={() => { setEditingMonth(false); refresh(); }}
-        />
-      )}
-      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
-      {showSettings && (
-        <SettingsModal
-          autoRefresh={autoRefresh}
-          onToggleAutoRefresh={handleToggleAutoRefresh}
-          scopeToMonth={scopeToMonth}
-          onToggleScopeToMonth={handleToggleScopeToMonth}
-          selectedMonth={activeMonth}
-          timezone={meta.timezone}
-          onClose={() => setShowSettings(false)}
-        />
-      )}
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
-      {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
-      {showPinModal && (
-        <SuperAdminPinModal
-          onUnlocked={handlePinUnlocked}
-          onClose={() => setShowPinModal(false)}
-        />
-      )}
+      <AnimatePresence>
+        {data?.needs_setup && activeMonth === (data.available_months?.[0] ?? activeMonth) && !editingMonth && (
+          <MonthlySetupModal key="auto-month-setup" monthYear={data.month_year} onSaved={refresh} />
+        )}
+        {editingMonth && data && (
+          <MonthlySetupModal
+            key="edit-month-setup"
+            monthYear={data.month_year}
+            initial={data.needs_setup ? undefined : data.config}
+            dismissible
+            onClose={() => setEditingMonth(false)}
+            onSaved={() => { setEditingMonth(false); refresh(); }}
+          />
+        )}
+        {showAccount && <AccountModal key="account-modal" onClose={() => setShowAccount(false)} />}
+        {showSettings && (
+          <SettingsModal
+            key="settings-modal"
+            autoRefresh={autoRefresh}
+            onToggleAutoRefresh={handleToggleAutoRefresh}
+            scopeToMonth={scopeToMonth}
+            onToggleScopeToMonth={handleToggleScopeToMonth}
+            selectedMonth={activeMonth}
+            timezone={meta.timezone}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+        {showHelp && <HelpModal key="help-modal" onClose={() => setShowHelp(false)} />}
+        {showFeedback && <FeedbackModal key="feedback-modal" onClose={() => setShowFeedback(false)} />}
+        {showPinModal && (
+          <SuperAdminPinModal
+            key="pin-modal"
+            onUnlocked={handlePinUnlocked}
+            onClose={() => setShowPinModal(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

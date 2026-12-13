@@ -1,5 +1,7 @@
+import { motion } from 'framer-motion';
 import type { Dashboard } from '../lib/types';
 import { inr } from '../lib/format';
+import { EASE_OUT, SNAPPY_SPRING, staggerContainer, staggerItem, tactileProps } from '../lib/motion';
 
 const stateStyles = {
   ok: {
@@ -39,9 +41,19 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
   const netDelta = kpis.net_account_balance - startingBalance;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
       {/* 1. Net Account Balance */}
-      <div className="card-dark flex flex-col justify-between gap-4">
+      <motion.div
+        variants={staggerItem}
+        whileHover={{ y: -2 }}
+        transition={SNAPPY_SPRING}
+        className="card-dark flex flex-col justify-between gap-4 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#10B981] text-[#052E16] ring-4 ring-[#10B981]/20">
@@ -86,10 +98,15 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
             Monthly
           </span>
         </div>
-      </div>
+      </motion.div>
 
       {/* 2. Total Credited */}
-      <div className="card-dark flex flex-col justify-between gap-4">
+      <motion.div
+        variants={staggerItem}
+        whileHover={{ y: -2 }}
+        transition={SNAPPY_SPRING}
+        className="card-dark flex flex-col justify-between gap-4 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-500 text-white ring-4 ring-blue-500/20">
@@ -133,10 +150,15 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
             Monthly
           </span>
         </div>
-      </div>
+      </motion.div>
 
       {/* 3. Total Expenses */}
-      <div className="card-dark flex flex-col justify-between gap-4">
+      <motion.div
+        variants={staggerItem}
+        whileHover={{ y: -2 }}
+        transition={SNAPPY_SPRING}
+        className="card-dark flex flex-col justify-between gap-4 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-pink-500 text-white ring-4 ring-pink-500/20">
@@ -175,11 +197,14 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
             Monthly
           </span>
         </div>
-      </div>
+      </motion.div>
 
       {/* 4. Weekly Margin Left */}
-      <div
-        className="card-dark flex flex-col justify-between gap-3"
+      <motion.div
+        variants={staggerItem}
+        whileHover={{ y: -2 }}
+        transition={SNAPPY_SPRING}
+        className="card-dark flex flex-col justify-between gap-3 transition-colors hover:border-[#2C3C52]"
         aria-live="polite"
       >
         <div className="flex items-start justify-between gap-2">
@@ -223,9 +248,12 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
             </span>
           </div>
           <div className="mt-2.5 h-2 overflow-hidden rounded-full border border-[#1F2A38] bg-[#0F1620]">
-            <div
-              className={`h-full rounded-full transition-all ${s.bar}`}
-              style={{ width: `${Math.min(100, w.percent_used)}%` }}
+            <motion.div
+              className={`h-full rounded-full ${s.bar}`}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.45, ease: EASE_OUT }}
+              style={{ width: `${Math.min(100, w.percent_used)}%`, transformOrigin: 'left' }}
             />
           </div>
         </div>
@@ -245,23 +273,24 @@ export default function KpiCards({ kpis, startingBalance = 0, onOpenMonthSetup, 
             {s.label}
           </span>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
 function ArrowButton({ onClick, label }: { onClick?: () => void; label: string }) {
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition hover:border-[#10B981] hover:bg-[#10B981] hover:text-[#052E16]"
+      {...tactileProps()}
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#243142] bg-[#18212E] text-[#94A3B8] transition-colors hover:border-[#10B981] hover:bg-[#10B981] hover:text-[#052E16]"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
         <path fillRule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clipRule="evenodd" />
       </svg>
-    </button>
+    </motion.button>
   );
 }

@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import { post, ApiError } from '../lib/api';
 import { monthLabel } from '../lib/format';
+import { tactileProps } from '../lib/motion';
+import AnimatedModal from './AnimatedModal';
 
 interface Props {
   monthYear: string;
@@ -33,8 +36,7 @@ export default function MonthlySetupModal({ monthYear, initial, dismissible, onC
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
-      <form onSubmit={submit} className="card-dark w-full max-w-md space-y-4">
+    <AnimatedModal dismissible={Boolean(dismissible)} onClose={onClose} busy={busy} onSubmit={submit}>
         <div>
           <h2 className="text-lg font-semibold text-[#F8FAFC]">{initial ? 'Edit' : 'Set up'} {monthLabel(monthYear)}</h2>
           <p className="text-sm text-[#94A3B8]">
@@ -52,10 +54,9 @@ export default function MonthlySetupModal({ monthYear, initial, dismissible, onC
         </label>
         {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
         <div className="flex justify-end gap-2">
-          {dismissible && <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>}
-          <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          {dismissible && <motion.button type="button" className="btn-ghost" onClick={onClose} {...tactileProps()}>Cancel</motion.button>}
+          <motion.button className="btn-primary" disabled={busy} {...tactileProps(busy)}>{busy ? 'Saving…' : 'Save'}</motion.button>
         </div>
-      </form>
-    </div>
+    </AnimatedModal>
   );
 }

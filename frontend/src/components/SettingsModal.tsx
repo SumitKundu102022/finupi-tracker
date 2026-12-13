@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { api } from '../lib/api';
+import { tactileProps } from '../lib/motion';
 import type { TxnPage } from '../lib/types';
+import AnimatedModal from './AnimatedModal';
 
 interface Props {
   autoRefresh: boolean;
@@ -57,8 +60,7 @@ export default function SettingsModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="card-dark w-full max-w-md space-y-4">
+    <AnimatedModal onClose={onClose}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-[#F8FAFC]">Settings</h2>
@@ -102,18 +104,17 @@ export default function SettingsModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2A38] pt-3">
-          <button type="button" onClick={exportCsv} disabled={exporting} className="btn-ghost text-xs">
+          <motion.button type="button" onClick={exportCsv} disabled={exporting} className="btn-ghost text-xs" {...tactileProps(exporting)}>
             {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
+          </motion.button>
           {apkUrl && (
-            <a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-[#10B981]">
+            <motion.a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-[#10B981]" {...tactileProps()}>
               Download FinDos APK
-            </a>
+            </motion.a>
           )}
-          <button type="button" onClick={onClose} className="btn-primary text-xs">Done</button>
+          <motion.button type="button" onClick={onClose} className="btn-primary text-xs" {...tactileProps()}>Done</motion.button>
         </div>
         {exportMsg && <p className="text-xs text-[#94A3B8]">{exportMsg}</p>}
-      </div>
-    </div>
+    </AnimatedModal>
   );
 }

@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
+import { tactileProps } from '../lib/motion';
+import AnimatedModal from './AnimatedModal';
 
 export default function AccountModal({ onClose }: { onClose: () => void }) {
   const { user, updateProfile } = useAuth();
@@ -41,8 +44,7 @@ export default function AccountModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="card-dark w-full max-w-md space-y-4">
+    <AnimatedModal onClose={onClose} busy={busy} onSubmit={submit}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-[#F8FAFC]">Edit account details</h2>
@@ -78,10 +80,9 @@ export default function AccountModal({ onClose }: { onClose: () => void }) {
         {saved && <p className="rounded-lg border border-[#124E3B] bg-[#0E2E24] px-3 py-2 text-sm text-[#10B981]">Account details updated.</p>}
 
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
-          <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+          <motion.button type="button" className="btn-ghost" onClick={onClose} {...tactileProps()}>Close</motion.button>
+          <motion.button className="btn-primary" disabled={busy} {...tactileProps(busy)}>{busy ? 'Saving…' : 'Save changes'}</motion.button>
         </div>
-      </form>
-    </div>
+    </AnimatedModal>
   );
 }

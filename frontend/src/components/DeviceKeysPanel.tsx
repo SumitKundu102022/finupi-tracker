@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
+import { AnimatePresence, motion } from 'framer-motion';
 import { API_ORIGIN, api, del, post } from '../lib/api';
+import { fadeInUp, fastStaggerContainer, skeletonCrossfade, staggerItem, tactileProps } from '../lib/motion';
 import type { DeviceKey } from '../lib/types';
 import ConfirmModal from './ConfirmModal';
+import { DeviceKeysSkeleton } from './Skeleton';
 
 interface Props {
   onKeysChanged?: (keys: DeviceKey[]) => void;
@@ -11,6 +14,7 @@ interface Props {
 
 export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = false }: Props) {
   const [keys, setKeys] = useState<DeviceKey[]>([]);
+  const [loadingKeys, setLoadingKeys] = useState(true);
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
@@ -31,7 +35,8 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
   const load = useCallback(() => {
     api<{ keys: DeviceKey[] }>('/device-keys')
       .then((d) => { setKeys(d.keys); onKeysChanged?.(d.keys); })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoadingKeys(false));
   }, [onKeysChanged]);
   useEffect(load, [load]);
 
@@ -112,18 +117,19 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
         </div>
 
         {apkUrl ? (
-          <a
+          <motion.a
             href={apkUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399] sm:w-auto"
+            {...tactileProps()}
+            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition-colors hover:bg-[#34D399] sm:w-auto"
           >
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
               <path d="M10.75 2.75a.75.75 0 00-1.5 0v8.614L6.295 8.235a.75.75 0 10-1.09 1.03l4.25 4.5a.75.75 0 001.09 0l4.25-4.5a.75.75 0 00-1.09-1.03l-2.955 3.129V2.75z" />
               <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
             </svg>
             Download FinDos APK
-          </a>
+          </motion.a>
         ) : (
           <span className="self-start rounded-xl border border-[#243142] bg-[#0F1620] px-3 py-1.5 text-xs font-medium text-[#94A3B8]">
             APK source in <code>android/</code>
@@ -167,144 +173,188 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
               maxLength={60}
             />
           </div>
-          <button
+          <motion.button
             type="submit"
             disabled={busy || !label.trim()}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition hover:bg-[#34D399] disabled:cursor-not-allowed disabled:opacity-50"
+            {...tactileProps(busy || !label.trim())}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition-colors hover:bg-[#34D399] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span>+</span>
             <span>{busy ? 'Creating…' : 'Create key'}</span>
-          </button>
+          </motion.button>
         </div>
       </form>
 
       {error && <p role="alert" className="rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3.5 py-2.5 text-sm text-[#F87171]">{error}</p>}
 
       {/* QR Pairing Reveal Box */}
-      {secret && pairUri && (
-        <div className="rounded-2xl border border-[#124E3B] bg-[#0E2E24]/50 p-4 text-sm">
-          <p className="font-semibold text-[#F8FAFC]">Pair FinDos now — this key won&apos;t be shown again.</p>
-          <div className="mt-3 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-            {qrUrl && (
-              <div className="shrink-0 rounded-xl border border-[#1F2A38] bg-white p-2.5 shadow-sm">
-                <img src={qrUrl} alt="FinDos pairing QR code" className="h-40 w-40" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <p className="text-xs text-[#CBD5E1]">
-                Open <strong className="text-[#F8FAFC]">FinDos</strong> on your phone and tap <strong className="text-[#F8FAFC]">Scan QR Code</strong>, or copy the key manually:
-              </p>
-              <code className="block break-all rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 font-mono text-xs text-[#10B981]">{secret}</code>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={pairUri}
-                  className="inline-flex h-9 items-center justify-center rounded-xl bg-[#10B981] px-3.5 text-xs font-semibold text-[#052E16] shadow-sm transition hover:bg-[#34D399]"
-                >
-                  Open in FinDos
-                </a>
-                <button
-                  type="button"
-                  onClick={() => copyKey(secret)}
-                  className="inline-flex h-9 items-center justify-center rounded-xl border border-[#243142] bg-[#161E29] px-3.5 text-xs font-medium text-[#F8FAFC] transition hover:bg-[#1E293B]"
-                >
-                  {copied ? 'Copied!' : 'Copy key'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSecret(null)}
-                  className="inline-flex h-9 items-center justify-center rounded-xl border border-transparent px-3 text-xs font-medium text-[#94A3B8] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
-                >
-                  Done
-                </button>
+      <AnimatePresence>
+        {secret && pairUri && (
+          <motion.div
+            key="pair-reveal"
+            variants={fadeInUp}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="rounded-2xl border border-[#124E3B] bg-[#0E2E24]/50 p-4 text-sm"
+          >
+            <p className="font-semibold text-[#F8FAFC]">Pair FinDos now — this key won&apos;t be shown again.</p>
+            <div className="mt-3 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+              {qrUrl && (
+                <div className="shrink-0 rounded-xl border border-[#1F2A38] bg-white p-2.5 shadow-sm">
+                  <img src={qrUrl} alt="FinDos pairing QR code" className="h-40 w-40" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <p className="text-xs text-[#CBD5E1]">
+                  Open <strong className="text-[#F8FAFC]">FinDos</strong> on your phone and tap <strong className="text-[#F8FAFC]">Scan QR Code</strong>, or copy the key manually:
+                </p>
+                <code className="block break-all rounded-xl border border-[#1F2A38] bg-[#0F1620] px-3 py-2 font-mono text-xs text-[#10B981]">{secret}</code>
+                <div className="flex flex-wrap gap-2">
+                  <motion.a
+                    href={pairUri}
+                    {...tactileProps()}
+                    className="inline-flex h-9 items-center justify-center rounded-xl bg-[#10B981] px-3.5 text-xs font-semibold text-[#052E16] shadow-sm transition-colors hover:bg-[#34D399]"
+                  >
+                    Open in FinDos
+                  </motion.a>
+                  <motion.button
+                    type="button"
+                    onClick={() => copyKey(secret)}
+                    {...tactileProps()}
+                    className="inline-flex h-9 items-center justify-center rounded-xl border border-[#243142] bg-[#161E29] px-3.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B]"
+                  >
+                    {copied ? 'Copied!' : 'Copy key'}
+                  </motion.button>
+                  <button
+                    type="button"
+                    onClick={() => setSecret(null)}
+                    className="inline-flex h-9 items-center justify-center rounded-xl border border-transparent px-3 text-xs font-medium text-[#94A3B8] transition hover:bg-[#18212E] hover:text-[#F8FAFC]"
+                  >
+                    Done
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Ingest Endpoint: visible only when Super Admin Developer Mode is enabled */}
-      {showIngestEndpoint && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#523C14] bg-[#282112]/60 px-3.5 py-2.5 text-xs">
-          <div className="min-w-0 flex-1">
-            <span className="mr-2 rounded border border-[#523C14] bg-[#282112] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
-              Dev
-            </span>
-            <span className="font-medium text-[#94A3B8]">Ingest endpoint: </span>
-            <code className="break-all font-mono text-[#F8FAFC]">{endpoint}</code>
-          </div>
-          <button
-            type="button"
-            onClick={copyEndpoint}
-            className="shrink-0 rounded-lg border border-[#523C14] bg-[#18212E] px-2.5 py-1 text-[11px] font-medium text-[#F59E0B] transition hover:bg-[#282112]"
+      <AnimatePresence>
+        {showIngestEndpoint && (
+          <motion.div
+            key="ingest-endpoint"
+            variants={fadeInUp}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#523C14] bg-[#282112]/60 px-3.5 py-2.5 text-xs"
           >
-            {copiedEndpoint ? 'Copied!' : 'Copy URL'}
-          </button>
-        </div>
-      )}
+            <div className="min-w-0 flex-1">
+              <span className="mr-2 rounded border border-[#523C14] bg-[#282112] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
+                Dev
+              </span>
+              <span className="font-medium text-[#94A3B8]">Ingest endpoint: </span>
+              <code className="break-all font-mono text-[#F8FAFC]">{endpoint}</code>
+            </div>
+            <motion.button
+              type="button"
+              onClick={copyEndpoint}
+              {...tactileProps()}
+              className="shrink-0 rounded-lg border border-[#523C14] bg-[#18212E] px-2.5 py-1 text-[11px] font-medium text-[#F59E0B] transition-colors hover:bg-[#282112]"
+            >
+              {copiedEndpoint ? 'Copied!' : 'Copy URL'}
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Keys List */}
-      <div className="overflow-hidden rounded-2xl border border-[#1F2A38] bg-[#0F1620]">
-        <ul className="divide-y divide-[#1F2A38] text-sm">
-          {keys.map((k) => {
-            const isRevoked = Boolean(k.revoked_at);
-            const dotClass = isRevoked
-              ? 'bg-[#64748B]'
-              : k.last_used_at
-              ? 'bg-[#10B981]'
-              : 'bg-[#F59E0B]';
-            return (
-              <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#18212E]/70">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium text-[#F8FAFC]">{k.label}</p>
-                      <span className="rounded-md border border-[#243142] bg-[#18212E] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8]">
-                        {k.key_prefix}…
-                      </span>
-                      {isRevoked && (
-                        <span className="rounded-full border border-[#243142] bg-[#18212E] px-2 py-0.5 text-[10px] font-semibold text-[#94A3B8]">
-                          Revoked
-                        </span>
-                      )}
+      <AnimatePresence mode="wait">
+        {loadingKeys ? (
+          <motion.div key="keys-skeleton" variants={skeletonCrossfade} initial="hidden" animate="visible" exit="exit">
+            <DeviceKeysSkeleton />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="keys-content"
+            variants={fadeInUp}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="overflow-hidden rounded-2xl border border-[#1F2A38] bg-[#0F1620]"
+          >
+            <motion.ul variants={fastStaggerContainer} initial="hidden" animate="visible" className="divide-y divide-[#1F2A38] text-sm">
+              {keys.map((k) => {
+                const isRevoked = Boolean(k.revoked_at);
+                const dotClass = isRevoked
+                  ? 'bg-[#64748B]'
+                  : k.last_used_at
+                  ? 'bg-[#10B981]'
+                  : 'bg-[#F59E0B]';
+                return (
+                  <motion.li
+                    key={k.id}
+                    layout="position"
+                    variants={staggerItem}
+                    className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#18212E]/70"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate font-medium text-[#F8FAFC]">{k.label}</p>
+                          <span className="rounded-md border border-[#243142] bg-[#18212E] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8]">
+                            {k.key_prefix}…
+                          </span>
+                          {isRevoked && (
+                            <span className="rounded-full border border-[#243142] bg-[#18212E] px-2 py-0.5 text-[10px] font-semibold text-[#94A3B8]">
+                              Revoked
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-[#64748B]">
+                          {isRevoked
+                            ? `Revoked on ${new Date(k.revoked_at!).toLocaleDateString('en-IN')}`
+                            : k.last_used_at
+                            ? `Last used ${new Date(k.last_used_at).toLocaleString('en-IN')}`
+                            : 'Never used'}
+                        </p>
+                      </div>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#64748B]">
-                      {isRevoked
-                        ? `Revoked on ${new Date(k.revoked_at!).toLocaleDateString('en-IN')}`
-                        : k.last_used_at
-                        ? `Last used ${new Date(k.last_used_at).toLocaleString('en-IN')}`
-                        : 'Never used'}
-                    </p>
-                  </div>
-                </div>
-                {isRevoked ? (
-                  <button
-                    type="button"
-                    onClick={() => setPendingAction({ kind: 'delete', key: k })}
-                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3 text-xs font-medium text-[#F87171] transition hover:bg-[#3A1C23]"
-                  >
-                    Delete
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPendingAction({ kind: 'revoke', key: k })}
-                    className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#523C14] bg-[#282112] px-3 text-xs font-medium text-[#F59E0B] transition hover:bg-[#382E18]"
-                  >
-                    Revoke
-                  </button>
-                )}
-              </li>
-            );
-          })}
-          {keys.length === 0 && (
-            <li className="px-4 py-8 text-center">
-              <p className="text-sm font-medium text-[#CBD5E1]">No key has been created yet.</p>
-              <p className="mt-1 text-xs text-[#64748B]">Enter your phone name above and click Create key to generate a pairing QR code.</p>
-            </li>
-          )}
-        </ul>
-      </div>
+                    {isRevoked ? (
+                      <motion.button
+                        type="button"
+                        onClick={() => setPendingAction({ kind: 'delete', key: k })}
+                        {...tactileProps()}
+                        className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3 text-xs font-medium text-[#F87171] transition-colors hover:bg-[#3A1C23]"
+                      >
+                        Delete
+                      </motion.button>
+                    ) : (
+                      <motion.button
+                        type="button"
+                        onClick={() => setPendingAction({ kind: 'revoke', key: k })}
+                        {...tactileProps()}
+                        className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#523C14] bg-[#282112] px-3 text-xs font-medium text-[#F59E0B] transition-colors hover:bg-[#382E18]"
+                      >
+                        Revoke
+                      </motion.button>
+                    )}
+                  </motion.li>
+                );
+              })}
+              {keys.length === 0 && (
+                <li className="px-4 py-8 text-center">
+                  <p className="text-sm font-medium text-[#CBD5E1]">No key has been created yet.</p>
+                  <p className="mt-1 text-xs text-[#64748B]">Enter your phone name above and click Create key to generate a pairing QR code.</p>
+                </li>
+              )}
+            </motion.ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <ConfirmModal
         open={Boolean(pendingAction)}

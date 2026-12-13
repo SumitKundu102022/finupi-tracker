@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Dashboard } from '../lib/types';
 import { inr } from '../lib/format';
+import { EASE_OUT, SNAPPY_SPRING, staggerContainer, staggerItem } from '../lib/motion';
 
 const RING_COLORS = ['#10B981', '#EC4899', '#3B82F6', '#F59E0B', '#8B5CF6', '#0EA5E9', '#64748B'];
 
@@ -20,9 +22,17 @@ export default function Charts({ data }: { data: Dashboard }) {
   const topPct = totalSpend > 0 && topThree[0] ? Math.round((topThree[0].total / totalSpend) * 100) : 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      className="grid gap-4 lg:grid-cols-3"
+    >
       {/* 1. Category Share (Overlapping Striped Blocks) */}
-      <div className="card-dark flex flex-col justify-between gap-4">
+      <motion.div
+        variants={staggerItem}
+        className="card-dark flex flex-col justify-between gap-4 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#F8FAFC]">Category Share</h3>
@@ -60,9 +70,12 @@ export default function Charts({ data }: { data: Dashboard }) {
               const heightPct = Math.max(38, Math.min(100, Math.round(pct * 1.45)));
               const st = BLOCK_STYLES[idx % BLOCK_STYLES.length];
               return (
-                <div
+                <motion.div
                   key={c.category}
-                  style={{ height: `${heightPct}%` }}
+                  initial={{ scaleY: 0, opacity: 0.6 }}
+                  animate={{ scaleY: 1, opacity: 1 }}
+                  transition={{ duration: 0.4, ease: EASE_OUT, delay: idx * 0.05 }}
+                  style={{ height: `${heightPct}%`, transformOrigin: 'bottom' }}
                   title={`${c.category}: ${inr(c.total)}`}
                   className={`relative flex flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-b ${st.fill} bg-stripes p-2.5 text-white shadow-sm`}
                 >
@@ -72,32 +85,44 @@ export default function Charts({ data }: { data: Dashboard }) {
                   <span className="truncate text-[11px] font-semibold text-white/95">
                     {c.category}
                   </span>
-                </div>
+                </motion.div>
               );
             })}
           </div>
         )}
-      </div>
+      </motion.div>
 
       {/* 2. Spending Status (Segmented Ring + Striped Progress Bars) */}
-      <div className="card-dark flex flex-col justify-between gap-3">
+      <motion.div
+        variants={staggerItem}
+        className="card-dark flex flex-col justify-between gap-3 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-[#F8FAFC]">Spending Status</h3>
           <div className="inline-flex rounded-full border border-[#243142] bg-[#0F1620] p-0.5 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setUnitMode('amount')}
-              className={`rounded-full px-2.5 py-1 transition ${unitMode === 'amount' ? 'bg-[#10B981] text-[#052E16] shadow-sm' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}
-            >
-              ₹
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnitMode('percent')}
-              className={`rounded-full px-2.5 py-1 transition ${unitMode === 'percent' ? 'bg-[#10B981] text-[#052E16] shadow-sm' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}
-            >
-              %
-            </button>
+            {([
+              { id: 'amount', label: '₹' },
+              { id: 'percent', label: '%' },
+            ] as const).map((tab) => {
+              const active = unitMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setUnitMode(tab.id)}
+                  className={`relative rounded-full px-2.5 py-1 transition-colors ${active ? 'text-[#052E16]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="activeFilterPill-chartUnit"
+                      transition={SNAPPY_SPRING}
+                      className="absolute inset-0 rounded-full bg-[#10B981] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -148,9 +173,12 @@ export default function Charts({ data }: { data: Dashboard }) {
                       </span>
                     </div>
                     <div className="h-2.5 overflow-hidden rounded-full border border-[#1F2A38] bg-[#0F1620]">
-                      <div
+                      <motion.div
                         className={`h-full rounded-full ${st.bar}`}
-                        style={{ width: `${Math.max(8, pct)}%` }}
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{ duration: 0.4, ease: EASE_OUT, delay: idx * 0.05 }}
+                        style={{ width: `${Math.max(8, pct)}%`, transformOrigin: 'left' }}
                       />
                     </div>
                   </div>
@@ -159,10 +187,13 @@ export default function Charts({ data }: { data: Dashboard }) {
             </div>
           </>
         )}
-      </div>
+      </motion.div>
 
       {/* 3. Cashflow Trend (Smooth Line Chart + Credited/Debited Summary) */}
-      <div className="card-dark flex flex-col justify-between gap-3">
+      <motion.div
+        variants={staggerItem}
+        className="card-dark flex flex-col justify-between gap-3 transition-colors hover:border-[#2C3C52]"
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-[#F8FAFC]">Cashflow Trend</h3>
           <span className="rounded-full border border-[#243142] bg-[#18212E] px-3 py-1 text-xs font-medium text-[#94A3B8]">
@@ -238,8 +269,8 @@ export default function Charts({ data }: { data: Dashboard }) {
             </p>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 

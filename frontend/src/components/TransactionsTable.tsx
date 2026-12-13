@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { api, del, patch } from '../lib/api';
 import { inr, monthLabel, time12h } from '../lib/format';
+import {
+  SNAPPY_SPRING,
+  fadeInUp,
+  fastStaggerContainer,
+  skeletonCrossfade,
+  staggerItem,
+  tactileProps,
+} from '../lib/motion';
 import {
   DESKTOP_PAGE_SIZE,
   MOBILE_BREAKPOINT_QUERY,
@@ -13,6 +22,7 @@ import type { Txn, TxnPage } from '../lib/types';
 import CustomSelect, { type SelectOption } from './CustomSelect';
 import DatePicker from './DatePicker';
 import ConfirmModal from './ConfirmModal';
+import { TransactionsSkeleton } from './Skeleton';
 
 const BADGE: Record<string, string> = {
   Food: 'bg-[#282112] text-[#F59E0B] ring-1 ring-inset ring-[#523C14]',
@@ -50,6 +60,8 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   const [pageSize, setPageSize] = useState<number>(getResponsivePageSize);
   const [currentPage, setCurrentPage] = useState(1);
   const [data, setData] = useState<TxnPage | null>(null);
+  const [loadedQueryKey, setLoadedQueryKey] = useState('initial');
+  const [isFetching, setIsFetching] = useState(false);
   const [categories, setCategories] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftDesc, setDraftDesc] = useState('');
@@ -105,6 +117,8 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
     }
   }, [data, currentPage, rawTotalPages]);
 
+  const queryKey = `${effectivePage}-${category}-${debouncedQ}-${from}-${to}-${type}-${monthFilter ?? ''}`;
+
   useEffect(() => {
     const p = new URLSearchParams({ page: String(effectivePage), limit: String(pageSize) });
     if (monthFilter) p.set('month', monthFilter);
@@ -114,11 +128,18 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
     if (category) p.set('category', category);
     if (type) p.set('type', type);
     let cancelled = false;
+    setIsFetching(true);
     api<TxnPage>(`/transactions?${p}`)
-      .then((d) => { if (!cancelled) { setData(d); setError(null); } })
-      .catch((e: Error) => { if (!cancelled) setError(e.message); });
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        setLoadedQueryKey(queryKey);
+        setError(null);
+      })
+      .catch((e: Error) => { if (!cancelled) setError(e.message); })
+      .finally(() => { if (!cancelled) setIsFetching(false); });
     return () => { cancelled = true; };
-  }, [debouncedQ, from, to, category, type, monthFilter, effectivePage, pageSize, refreshKey]);
+  }, [debouncedQ, from, to, category, type, monthFilter, effectivePage, pageSize, refreshKey, queryKey]);
 
   useEffect(() => {
     api<{ categories: string[] }>('/transactions/categories').then((d) => setCategories(d.categories)).catch(() => {});
@@ -167,6 +188,7 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   const meta = getPaginationMeta(totalItems, effectivePage, pageSize);
   const paginatedTransactions = (data?.transactions ?? []).slice(0, pageSize);
   const hasFilters = Boolean(q || from || to || category || type);
+  const isInitialLoading = !data && !error;
   const reset = () => {
     setQ('');
     setDebouncedQ('');
@@ -178,21 +200,41 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
   };
 
   return (
-    <div className="card-dark space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-base font-semibold text-[#F8FAFC]">Transactions</h2>
-          {monthFilter && (
-            <span className="rounded-full border border-[#124E3B] bg-[#0E2E24] px-2.5 py-0.5 text-xs font-medium text-[#10B981]">
-              {monthLabel(monthFilter)}
+    <AnimatePresence mode="wait">
+      {isInitialLoading ? (
+        <motion.div
+          key={`txn-skeleton-${pageSize}`}
+          variants={skeletonCrossfade}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+        >
+          <TransactionsSkeleton rowCount={pageSize} />
+        </motion.div>
+      ) : (
+        <motion.div
+          key="txn-content"
+          variants={fadeInUp}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+          className="card-dark space-y-4"
+        >
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base font-semibold text-[#F8FAFC]">Transactions</h2>
+              {monthFilter && (
+                <span className="rounded-full border border-[#124E3B] bg-[#0E2E24] px-2.5 py-0.5 text-xs font-medium text-[#10B981]">
+                  {monthLabel(monthFilter)}
+                </span>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#243142] bg-[#18212E] px-2.5 py-0.5 text-xs font-medium text-[#94A3B8] tabular-nums">
+              {isFetching && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" aria-hidden="true" />}
+              {data ? `${data.total} ${data.total === 1 ? 'entry' : 'entries'}` : 'Loading…'}
             </span>
-          )}
-        </div>
-        <span className="rounded-full border border-[#243142] bg-[#18212E] px-2.5 py-0.5 text-xs font-medium text-[#94A3B8] tabular-nums">
-          {data ? `${data.total} ${data.total === 1 ? 'entry' : 'entries'}` : 'Loading…'}
-        </span>
-      </div>
+          </div>
 
       {/* Custom Filter Toolbar */}
       <div className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3">
@@ -270,17 +312,57 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
                 onChange={(val) => { setType(val); setCurrentPage(1); }}
               />
             </div>
-            <button
+            <motion.button
               type="button"
               onClick={reset}
               disabled={!hasFilters}
               title="Reset all filters"
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#243142] bg-[#161E29] px-3 text-xs font-medium text-[#CBD5E1] transition hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-45"
+              {...tactileProps(!hasFilters)}
+              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#243142] bg-[#161E29] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-45"
             >
               Reset
-            </button>
+            </motion.button>
           </div>
         </div>
+
+        {/* Shared-Element Category Quick-Filter Pills */}
+        {categoryFilterOptions.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Quick category filter"
+            className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-[#1F2A38] pt-3 pb-0.5"
+          >
+            {categoryFilterOptions.map((opt) => {
+              const active = category === opt.value;
+              return (
+                <button
+                  key={opt.value || 'all'}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => { setCategory(opt.value); setCurrentPage(1); }}
+                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors ${
+                    active ? 'font-semibold text-[#052E16]' : 'font-medium text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="activeFilterPill"
+                      transition={SNAPPY_SPRING}
+                      className="absolute inset-0 rounded-full bg-[#10B981] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {opt.dotClass && (
+                      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#052E16]' : opt.dotClass}`} />
+                    )}
+                    <span>{opt.label === 'All categories' ? 'All' : opt.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {error && <p role="alert" className="rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3.5 py-2.5 text-sm text-[#F87171]">{error}</p>}
@@ -298,15 +380,27 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
               <th className="py-3 pl-2 pr-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1F2A38] bg-[#131A24]">
-            {paginatedTransactions.map((t) => {
-              const credit = t.transaction_type === 'CREDITED';
-              const isBusy = busyId === t.id;
-              const isEditing = editingId === t.id;
-              const categoryChoices = (categories.includes(t.category) ? categories : [t.category, ...categories])
-                .map((c) => ({ value: c, label: c, dotClass: DOT[c] ?? DOT.Other }));
-              return (
-                <tr key={t.id} className="transition-colors hover:bg-[#18212E]/70">
+          <AnimatePresence mode="wait">
+            <motion.tbody
+              key={loadedQueryKey}
+              variants={fastStaggerContainer}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="divide-y divide-[#1F2A38] bg-[#131A24]"
+            >
+              {paginatedTransactions.map((t) => {
+                const credit = t.transaction_type === 'CREDITED';
+                const isBusy = busyId === t.id;
+                const isEditing = editingId === t.id;
+                const categoryChoices = (categories.includes(t.category) ? categories : [t.category, ...categories])
+                  .map((c) => ({ value: c, label: c, dotClass: DOT[c] ?? DOT.Other }));
+                return (
+                  <motion.tr
+                    key={t.id}
+                    variants={staggerItem}
+                    className="transition-colors hover:bg-[#18212E]/70"
+                  >
                   <td className="whitespace-nowrap py-3 pl-4 pr-3 font-medium text-[#CBD5E1] tabular-nums">{t.date}</td>
                   <td className="whitespace-nowrap py-3 pr-3 text-xs text-[#64748B] tabular-nums">{time12h(t.time)}</td>
                   <td className="max-w-[290px] py-3 pr-4">
@@ -370,26 +464,28 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
                   <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right text-xs">
                     {!isEditing && (
                       <div className="inline-flex items-center gap-1">
-                        <button
+                        <motion.button
                           type="button"
                           disabled={isBusy}
                           onClick={() => { setEditingId(t.id); setDraftDesc(t.description); }}
-                          className="rounded-lg px-2.5 py-1 font-medium text-[#94A3B8] transition hover:bg-[#0E2E24] hover:text-[#10B981] disabled:opacity-40"
+                          {...tactileProps(isBusy)}
+                          className="rounded-lg px-2.5 py-1 font-medium text-[#94A3B8] transition-colors hover:bg-[#0E2E24] hover:text-[#10B981] disabled:opacity-40"
                         >
                           Edit
-                        </button>
-                        <button
+                        </motion.button>
+                        <motion.button
                           type="button"
                           disabled={isBusy}
                           onClick={() => setPendingDelete(t)}
-                          className="rounded-lg px-2.5 py-1 font-medium text-[#94A3B8] transition hover:bg-[#2A161B] hover:text-[#F87171] disabled:opacity-40"
+                          {...tactileProps(isBusy)}
+                          className="rounded-lg px-2.5 py-1 font-medium text-[#94A3B8] transition-colors hover:bg-[#2A161B] hover:text-[#F87171] disabled:opacity-40"
                         >
                           Delete
-                        </button>
+                        </motion.button>
                       </div>
                     )}
                   </td>
-                </tr>
+                </motion.tr>
               );
             })}
             {data && data.transactions.length === 0 && (
@@ -402,18 +498,20 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
                       : 'Transactions appear automatically when FinDos forwards a UPI or bank SMS notification.'}
                   </p>
                   {hasFilters && (
-                    <button
+                    <motion.button
                       type="button"
                       onClick={reset}
-                      className="mt-3 inline-flex items-center rounded-lg border border-[#243142] bg-[#161E29] px-3 py-1.5 text-xs font-medium text-[#F8FAFC] transition hover:bg-[#1E293B]"
+                      {...tactileProps()}
+                      className="mt-3 inline-flex items-center rounded-lg border border-[#243142] bg-[#161E29] px-3 py-1.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B]"
                     >
                       Reset filters
-                    </button>
+                    </motion.button>
                   )}
                 </td>
               </tr>
             )}
-          </tbody>
+            </motion.tbody>
+          </AnimatePresence>
         </table>
       </div>
 
@@ -427,25 +525,27 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
             : 'Loading…'}
         </span>
         <div className="flex items-center gap-2">
-          <button
+          <motion.button
             type="button"
             disabled={!meta.canPrevious}
             onClick={() => setCurrentPage((p) => Math.max(1, Math.min(meta.totalPages, p) - 1))}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
+            {...tactileProps(!meta.canPrevious)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
           >
             ← Previous
-          </button>
+          </motion.button>
           <span className="rounded-lg border border-[#1F2A38] bg-[#18212E] px-2.5 py-1 font-medium text-[#CBD5E1] tabular-nums">
             Page {meta.currentPage} of {meta.totalPages}
           </span>
-          <button
+          <motion.button
             type="button"
             disabled={!meta.canNext}
             onClick={() => setCurrentPage((p) => Math.min(meta.totalPages, p + 1))}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
+            {...tactileProps(!meta.canNext)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#243142] bg-[#161E29] px-3 font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next →
-          </button>
+          </motion.button>
         </div>
       </div>
 
@@ -459,6 +559,8 @@ export default function TransactionsTable({ refreshKey, monthFilter, onChanged }
         onConfirm={confirmRemoveTxn}
         onCancel={() => setPendingDelete(null)}
       />
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import { ApiError, post } from '../lib/api';
+import { tactileProps } from '../lib/motion';
+import AnimatedModal from './AnimatedModal';
 
 const CATEGORIES = ['General', 'Bug', 'Missing Bank/UPI Format', 'Feature Request'] as const;
 
@@ -27,8 +30,7 @@ export default function FeedbackModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="card-dark w-full max-w-md space-y-4">
+    <AnimatedModal onClose={onClose} busy={busy} onSubmit={submit}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-[#F8FAFC]">Send feedback</h2>
@@ -59,12 +61,11 @@ export default function FeedbackModal({ onClose }: { onClose: () => void }) {
         {sent && <p className="rounded-lg border border-[#124E3B] bg-[#0E2E24] px-3 py-2 text-sm text-[#10B981]">Thank you! Your feedback has been recorded.</p>}
 
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
-          <button className="btn-primary" disabled={busy || message.trim().length < 5}>
+          <motion.button type="button" className="btn-ghost" onClick={onClose} {...tactileProps()}>Close</motion.button>
+          <motion.button className="btn-primary" disabled={busy || message.trim().length < 5} {...tactileProps(busy || message.trim().length < 5)}>
             {busy ? 'Sending…' : 'Submit feedback'}
-          </button>
+          </motion.button>
         </div>
-      </form>
-    </div>
+    </AnimatedModal>
   );
 }

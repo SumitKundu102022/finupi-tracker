@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { scalePopover } from '../lib/motion';
 
 interface Props {
   label: string;
@@ -170,14 +172,21 @@ export default function DatePicker({
         )}
       </div>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label={`${label} calendar`}
-          className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-[#1F2A38] bg-[#131A24] p-3.5 shadow-2xl shadow-black/50 ${
-            align === 'right' ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'
-          }`}
-        >
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="calendar-popover"
+            role="dialog"
+            aria-label={`${label} calendar`}
+            variants={scalePopover}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            style={{ transformOrigin: align === 'right' ? 'top right' : 'top left' }}
+            className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-[#1F2A38] bg-[#131A24] p-3.5 shadow-2xl shadow-black/50 ${
+              align === 'right' ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'
+            }`}
+          >
           {/* Calendar Header */}
           <div className="mb-3 flex items-center justify-between">
             <button
@@ -254,8 +263,9 @@ export default function DatePicker({
               Clear
             </button>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import { ApiError, post } from '../lib/api';
+import { tactileProps } from '../lib/motion';
+import AnimatedModal from './AnimatedModal';
 
 interface Props {
   onUnlocked: (devToken: string) => void;
@@ -27,8 +30,7 @@ export default function SuperAdminPinModal({ onUnlocked, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" onClick={onClose}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="card-dark w-full max-w-sm space-y-4">
+    <AnimatedModal onClose={onClose} busy={busy} onSubmit={submit} panelClassName="card-dark w-full max-w-sm space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[#523C14] bg-[#282112] px-2.5 py-0.5 text-xs font-semibold text-[#F59E0B]">
@@ -57,12 +59,11 @@ export default function SuperAdminPinModal({ onUnlocked, onClose }: Props) {
         {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
 
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={busy || !pin.trim()}>
+          <motion.button type="button" className="btn-ghost" onClick={onClose} {...tactileProps()}>Cancel</motion.button>
+          <motion.button className="btn-primary" disabled={busy || !pin.trim()} {...tactileProps(busy || !pin.trim())}>
             {busy ? 'Verifying…' : 'Unlock Developer Mode'}
-          </button>
+          </motion.button>
         </div>
-      </form>
-    </div>
+    </AnimatedModal>
   );
 }
