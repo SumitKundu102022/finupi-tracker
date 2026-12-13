@@ -342,3 +342,43 @@ test('sendPasswordResetEmail throws clear error on Brevo failure or missing send
     /Brevo API error \(401\): Key not found/
   );
 });
+
+test('forgot-password preserves 200 OK anti-enumeration even when mailer throws', async () => {
+  const db = createMockDb([
+    {
+      id: 'user-3',
+      email: 'blocked@example.com',
+      name: 'Blocked',
+      password_hash: await bcrypt.hash('Password123', 4),
+      reset_token_hash: null,
+      reset_token_expires_at: null,
+    },
+  ]);
+
+  const app = express();
+  app.use(express.json());
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      db,
+      ensureSchema: false,
+      sendResetEmail: async () => {
+        throw new Error('Brevo API error (401): unrecognised IP');
+      },
+    })
+  );
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const res = await postJson(`http://127.0.0.1:${port}`, '/api/auth/forgot-password', {
+      email: 'blocked@example.com',
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.ok(db.users[0].reset_token_hash);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

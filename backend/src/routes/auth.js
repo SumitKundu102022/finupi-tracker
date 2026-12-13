@@ -125,7 +125,14 @@ function createAuthRouter({
       );
 
       const resetUrl = `${config.frontendUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
-      await sendResetEmail({ to: user.email, name: user.name, resetUrl });
+      try {
+        await sendResetEmail({ to: user.email, name: user.name, resetUrl });
+      } catch (mailErr) {
+        console.error('[FinDos Mailer] Failed to send password reset email:', mailErr);
+        if (!config.isProd) {
+          console.log(`[FinDos Mailer] Fallback reset link for ${user.email}: ${resetUrl}`);
+        }
+      }
     }
 
     // Anti-enumeration: always respond with identical 200 OK whether user exists or not.
