@@ -473,7 +473,7 @@ export function LandingPageSkeleton() {
       initial="hidden"
       animate="visible"
       aria-label="Loading FinDos landing page"
-      className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+      className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]"
     >
       <LandingHeaderSkeleton />
       <LandingHeroSkeleton />
@@ -523,11 +523,11 @@ export function AuthPageSkeleton({ mode }: { mode: 'signin' | 'signup' }) {
       initial="hidden"
       animate="visible"
       aria-label={mode === 'signup' ? 'Loading sign up page' : 'Loading sign in page'}
-      className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+      className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]"
     >
-      <div className="flex-1 px-4 py-8 pb-12">
+      <div className="flex flex-1 flex-col px-4 py-4 sm:py-6">
         {/* Top Auth Bar Skeleton */}
-        <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 pb-4 sm:pb-6">
           <div className="flex items-center gap-2.5">
             <Skeleton className="h-9 w-9 rounded-xl" />
             <Skeleton className="h-5 w-16 rounded-md" />
@@ -536,30 +536,32 @@ export function AuthPageSkeleton({ mode }: { mode: 'signin' | 'signup' }) {
           <Skeleton className="h-4 w-24 rounded-md" />
         </div>
 
-        <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2">
-          {/* Left Pitch Widget Skeleton */}
-          <motion.div variants={staggerItem} className="hidden space-y-5 pr-4 lg:block">
-            <Skeleton className="h-6 w-40 rounded-full" />
-            <div className="space-y-2">
-              <Skeleton className="h-8 w-5/6 rounded-lg" />
-              <Skeleton className="h-8 w-2/3 rounded-lg" />
-            </div>
-            <div className="space-y-1.5">
-              <Skeleton className="h-4 w-full rounded-md" />
-              <Skeleton className="h-4 w-4/5 rounded-md" />
-            </div>
-            <div className="grid gap-3 pt-2">
-              {[0, 1].map((idx) => (
-                <div key={idx} className="space-y-2 rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
-                  <Skeleton className="h-4 w-40 rounded-md" />
-                  <Skeleton className="h-3 w-5/6 rounded-md" />
-                </div>
-              ))}
-            </div>
-          </motion.div>
+        <div className="flex flex-1 items-center justify-center py-2">
+          <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-2">
+            {/* Left Pitch Widget Skeleton */}
+            <motion.div variants={staggerItem} className="hidden space-y-5 pr-4 lg:block">
+              <Skeleton className="h-6 w-40 rounded-full" />
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-5/6 rounded-lg" />
+                <Skeleton className="h-8 w-2/3 rounded-lg" />
+              </div>
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-full rounded-md" />
+                <Skeleton className="h-4 w-4/5 rounded-md" />
+              </div>
+              <div className="grid gap-3 pt-2">
+                {[0, 1].map((idx) => (
+                  <div key={idx} className="space-y-2 rounded-xl border border-[#1F2A38] bg-[#131A24] p-3.5">
+                    <Skeleton className="h-4 w-40 rounded-md" />
+                    <Skeleton className="h-3 w-5/6 rounded-md" />
+                  </div>
+                ))}
+              </div>
+            </motion.div>
 
-          {/* Right Sign-In / Sign-Up Form Card Skeleton */}
-          <AuthFormSkeleton mode={mode} />
+            {/* Right Sign-In / Sign-Up Form Card Skeleton */}
+            <AuthFormSkeleton mode={mode} />
+          </div>
         </div>
       </div>
 
@@ -575,10 +577,10 @@ export function PasswordRecoverySkeleton({ showSecondInput = false }: { showSeco
       initial="hidden"
       animate="visible"
       aria-label="Loading password recovery"
-      className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+      className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]"
     >
-      <div className="flex flex-1 flex-col px-4 py-8 pb-12">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between pb-8">
+      <div className="flex flex-1 flex-col px-4 py-4 sm:py-6">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 pb-4 sm:pb-6">
           <div className="flex items-center gap-2.5">
             <Skeleton className="h-9 w-9 rounded-xl" />
             <Skeleton className="h-5 w-16 rounded-md" />
@@ -587,8 +589,8 @@ export function PasswordRecoverySkeleton({ showSecondInput = false }: { showSeco
           <Skeleton className="h-4 w-24 rounded-md" />
         </div>
 
-        <div className="flex flex-1 items-center justify-center">
-          <motion.div variants={staggerItem} className="card-dark mx-auto w-full max-w-md space-y-5 px-6 py-8 sm:px-8">
+        <div className="flex flex-1 items-center justify-center py-2">
+          <motion.div variants={staggerItem} className="card-dark mx-auto w-full max-w-md space-y-5 px-6 py-7 sm:px-8 sm:py-8">
             <Skeleton className="mx-auto h-7 w-44 rounded-lg" />
             <Skeleton className="mx-auto h-12 w-12 rounded-2xl" />
             <Skeleton className="mx-auto h-4 w-64 max-w-full rounded-md" />

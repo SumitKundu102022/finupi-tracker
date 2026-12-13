@@ -22,7 +22,7 @@ function HomeRoute() {
           initial="hidden"
           animate="visible"
           exit="exit"
-          className="grid min-h-screen place-items-center bg-[#0B1018]"
+          className="min-h-viewport grid place-items-center bg-[#0B1018]"
         >
           <div className="flex flex-col items-center gap-3">
             <FinDosLogo size="lg" />

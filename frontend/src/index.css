@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .min-h-viewport {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+}
+
 @layer components {
   .input { @apply w-full rounded-xl border border-[#243142] bg-[#0F1620] px-3.5 py-2 text-sm text-[#F8FAFC] placeholder:text-[#64748B] outline-none transition focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15; }
   .btn { @apply inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50; }

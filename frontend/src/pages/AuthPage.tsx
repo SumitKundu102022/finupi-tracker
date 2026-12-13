@@ -4,8 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import { fadeInUp, skeletonCrossfade, staggerContainer, staggerItem, tactileProps } from '../lib/motion';
-import FinDosLogo from '../components/FinDosLogo';
-import Footer from '../components/Footer';
+import { AuthShell } from '../components/PasswordRecoveryCard';
 import { AuthPageSkeleton } from '../components/Skeleton';
 
 export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
@@ -54,21 +53,13 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           initial="hidden"
           animate="visible"
           exit="exit"
-          className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
         >
-          <div className="flex-1 px-4 py-8 pb-12">
-            <div className="mx-auto flex max-w-5xl items-center justify-between pb-8">
-              <Link to="/"><FinDosLogo showTag /></Link>
-              <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
-                ← Back to home
-              </Link>
-            </div>
-
+          <AuthShell contentClassName="w-full max-w-5xl">
             <motion.div
               variants={staggerContainer}
               initial="hidden"
               animate="visible"
-              className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2"
+              className="mx-auto grid w-full items-center gap-8 lg:grid-cols-2"
             >
               <motion.div variants={staggerItem} className="hidden space-y-5 pr-4 lg:block">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[#124E3B] bg-[#0E2E24] px-3 py-1 text-xs font-medium text-[#10B981]">
@@ -92,7 +83,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 </div>
               </motion.div>
 
-              <motion.form variants={staggerItem} onSubmit={submit} className="card-dark mx-auto w-full max-w-md space-y-4">
+              <motion.form variants={staggerItem} onSubmit={submit} className="card-dark mx-auto w-full max-w-md space-y-3.5 p-5 sm:space-y-4 sm:p-6">
           <div>
             <h2 className="text-xl font-semibold text-[#F8FAFC]">
               {isSignup ? 'Create your FinDos account' : 'Sign in to FinDos'}
@@ -177,9 +168,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 </p>
               </motion.form>
             </motion.div>
-          </div>
-
-          <Footer />
+          </AuthShell>
         </motion.div>
       )}
     </AnimatePresence>

@@ -72,7 +72,7 @@ export default function LandingPage() {
           initial="hidden"
           animate="visible"
           exit="exit"
-          className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]"
+          className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]"
         >
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#1F2A38] bg-[#0B1018]/90 backdrop-blur">

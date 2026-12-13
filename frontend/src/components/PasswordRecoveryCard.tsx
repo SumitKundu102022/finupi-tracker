@@ -162,19 +162,27 @@ export function BackToLoginFooter() {
   );
 }
 
-export function AuthRecoveryShell({ children }: { children: ReactNode }) {
+export function AuthShell({
+  contentClassName = 'w-full max-w-md',
+  children,
+}: {
+  contentClassName?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
-      <div className="flex flex-1 flex-col px-4 py-8 pb-12">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between pb-8">
-          <Link to="/"><FinDosLogo showTag /></Link>
-          <Link to="/" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
+    <div className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]">
+      <div className="flex flex-1 flex-col px-4 py-4 sm:py-6">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 pb-4 sm:pb-6">
+          <Link to="/" className="min-w-0">
+            <FinDosLogo showTag />
+          </Link>
+          <Link to="/" className="shrink-0 whitespace-nowrap text-xs font-medium text-[#94A3B8] transition hover:text-[#F8FAFC] sm:text-sm">
             ← Back to home
           </Link>
         </div>
 
-        <div className="flex flex-1 items-center justify-center">
-          <div className="card-dark mx-auto w-full max-w-md px-6 py-8 sm:px-8">
+        <div className="flex flex-1 items-center justify-center py-2">
+          <div className={contentClassName}>
             {children}
           </div>
         </div>
@@ -182,5 +190,15 @@ export function AuthRecoveryShell({ children }: { children: ReactNode }) {
 
       <Footer />
     </div>
+  );
+}
+
+export function AuthRecoveryShell({ children }: { children: ReactNode }) {
+  return (
+    <AuthShell contentClassName="w-full max-w-md">
+      <div className="card-dark px-6 py-7 sm:px-8 sm:py-8">
+        {children}
+      </div>
+    </AuthShell>
   );
 }

@@ -122,7 +122,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1018] text-[#F8FAFC]">
+    <div className="min-h-viewport flex flex-col bg-[#0B1018] text-[#F8FAFC]">
       {user && (
         <Navbar
           user={user}

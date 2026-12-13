@@ -19,7 +19,7 @@ export default function FinDosLogo({ size = 'md', showTag = false }: { size?: 's
         FinDos
       </span>
       {showTag && (
-        <span className="rounded-full border border-[#124E3B] bg-[#0E2E24] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#10B981]">
+        <span className="hidden rounded-full border border-[#124E3B] bg-[#0E2E24] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#10B981] sm:inline-flex">
           Smart UPI & Expense Tracker
         </span>
       )}

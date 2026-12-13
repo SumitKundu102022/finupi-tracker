@@ -9,7 +9,7 @@ export default function Footer() {
 
   return (
     <footer className="mt-auto border-t border-[#1F2A38] bg-[#0B1018]">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3.5 px-4 py-5 text-sm text-[#94A3B8] md:flex-row md:items-center md:justify-between md:py-6">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 py-4 text-sm text-[#94A3B8] md:flex-row md:items-center md:justify-between md:py-5">
         <div className="flex w-full items-center justify-between gap-3 md:w-auto md:justify-start">
           <Link to="/" className="shrink-0 focus:outline-none" aria-label="FinDos home">
             <FinDosLogo size="sm" />
