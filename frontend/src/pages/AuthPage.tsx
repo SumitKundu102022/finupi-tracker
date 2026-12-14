@@ -97,7 +97,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             <label className="block text-sm font-medium text-[#CBD5E1]">Full name
               <input
                 className="input mt-1 font-normal"
-                placeholder="e.g. Sumit"
+                placeholder="Enter your full name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -111,7 +111,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             <input
               className="input mt-1 font-normal"
               type="email"
-              placeholder="you@example.com"
+              placeholder="Enter your email address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -136,7 +136,7 @@ export default function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
                 id="auth-password"
                 className="input pr-16 font-normal"
                 type={showPwd ? 'text' : 'password'}
-                placeholder="At least 8 characters"
+                placeholder="Please enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
