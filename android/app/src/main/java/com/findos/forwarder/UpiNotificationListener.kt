@@ -13,6 +13,16 @@ import java.util.concurrent.TimeUnit
 
 class UpiNotificationListener : NotificationListenerService() {
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        DeviceStatusReporter.reportCurrentStateAsync(applicationContext)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        DeviceStatusReporter.handleListenerDisconnected(applicationContext)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
         if (pkg.isBlank() || !Config.isAllowed(pkg)) return

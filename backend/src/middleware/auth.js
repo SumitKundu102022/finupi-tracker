@@ -57,9 +57,9 @@ const requireIngestAuth = asyncHandler(async (req, _res, next) => {
       [sha256(token)]
     );
     if (!rows.length) throw new HttpError(401, 'Device key invalid or revoked', 'BAD_KEY');
-    pool.query('UPDATE device_keys SET last_used_at = now() WHERE id=$1', [rows[0].id]).catch(() => {});
     req.user = { id: rows[0].user_id };
     req.viaDeviceKey = true;
+    req.deviceKeyId = rows[0].id;
     return next();
   }
 

@@ -20,8 +20,16 @@ export interface Txn {
   amount: number; transaction_type: 'CREDITED' | 'DEBITED'; source_app: string;
 }
 export interface TxnPage { transactions: Txn[]; page: number; limit: number; total: number }
+export type DeviceSyncState = 'waiting' | 'active' | 'paused' | 'disconnected';
 export interface DeviceKey {
-  id: string; label: string; key_prefix: string; last_used_at: string | null; revoked_at: string | null; created_at: string;
+  id: string;
+  label: string;
+  key_prefix: string;
+  last_used_at: string | null;
+  sync_state?: DeviceSyncState | null;
+  sync_state_at?: string | null;
+  revoked_at: string | null;
+  created_at: string;
 }
 export interface MetaInfo {
   dev_simulator: boolean;

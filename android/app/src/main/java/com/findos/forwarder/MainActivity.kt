@@ -174,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("findos_forwarder", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefsListener)
         refreshStatus()
+        DeviceStatusReporter.reportCurrentStateAsync(applicationContext)
         refreshForwardedList()
     }
 
@@ -1200,11 +1201,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disconnectDashboard() {
+        val prevUrl = Config.url(this)
+        val prevKey = Config.key(this)
         testJob?.cancel()
         testJob = null
         testBtn.isEnabled = true
         WorkManager.getInstance(this).cancelAllWork()
         Config.disconnect(this)
+        val disconnectGen = DeviceStatusReporter.currentPairGeneration(this)
+        DeviceStatusReporter.reportDisconnectAsync(applicationContext, prevUrl, prevKey, disconnectGen)
         urlInput.setText("")
         keyInput.setText("")
         testResultText.visibility = View.GONE
@@ -1459,6 +1464,7 @@ class MainActivity : AppCompatActivity() {
         Config.save(this, url, key)
         refreshStatus()
         if (showToast) {
+            DeviceStatusReporter.reportCurrentStateAsync(applicationContext, force = true)
             Toast.makeText(this, "Saved configuration", Toast.LENGTH_SHORT).show()
             testResultText.setTextColor(cEmerald)
             testResultText.text = "Saved locally."
@@ -1469,6 +1475,7 @@ class MainActivity : AppCompatActivity() {
     private fun runConnectionTest() {
         val pair = saveInputs(showToast = false) ?: return
         val (base, key) = pair
+        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
 
         testJob?.cancel()
         testBtn.isEnabled = false
@@ -1477,7 +1484,10 @@ class MainActivity : AppCompatActivity() {
         testResultText.text = "Connecting… (Render free tier can take up to 45s to wake up)"
 
         testJob = uiScope.launch {
-            val (ok, message) = withContext(Dispatchers.IO) { pingServer(base, key) }
+            val (ok, message) = withContext(Dispatchers.IO) { pingServer(base, key, syncState) }
+            if (ok) {
+                DeviceStatusReporter.markPingReported(this@MainActivity, base, key, syncState)
+            }
             testBtn.isEnabled = true
             testResultText.setTextColor(if (ok) cEmerald else cRedText)
             testResultText.text = message
@@ -1486,14 +1496,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun pingServer(base: String, key: String): Pair<Boolean, String> {
+    private fun pingServer(base: String, key: String, syncState: String): Pair<Boolean, String> {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL("$base/api/transactions/ping").openConnection() as HttpURLConnection).apply {
+            conn = (URL("$base/api/transactions/ping?state=$syncState").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 45_000
                 readTimeout = 45_000
                 setRequestProperty("Authorization", "Bearer $key")
+                setRequestProperty("X-Findos-Sync-State", syncState)
             }
             val code = conn.responseCode
             when (code) {

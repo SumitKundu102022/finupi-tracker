@@ -8,8 +8,18 @@ const { requireAuth, requireIngestAuth } = require('../middleware/auth');
 const { ingestNotification } = require('../services/ingest');
 const { STANDARD_CATEGORIES } = require('../services/parser');
 const { rebuildMonthTotals } = require('../services/monthlyTotals');
+const { updateDeviceSyncState } = require('../services/deviceSync');
 
-const router = express.Router();
+const deviceStatusSchema = z.object({
+  state: z.enum(['active', 'paused', 'disconnected']),
+});
+
+function createTransactionsRouter({
+  db = pool,
+  ingestAuth = requireIngestAuth,
+  ensureSchema = true,
+} = {}) {
+  const router = express.Router();
 
 const ingestSchema = z.object({
   app_package: z.string().max(200).default('unknown'),
@@ -19,16 +29,40 @@ const ingestSchema = z.object({
 });
 
 // Notification-only ingestion: device key (phone) or, in dev, the simulator's JWT.
-router.post('/ingest-notification', requireIngestAuth, asyncHandler(async (req, res) => {
+router.post('/ingest-notification', ingestAuth, asyncHandler(async (req, res) => {
   const payload = ingestSchema.parse(req.body);
+  if (req.deviceKeyId) {
+    await updateDeviceSyncState(db, req.deviceKeyId, 'active', { touchLastUsed: true, ensureSchema });
+  }
   const result = await ingestNotification(req.user.id, payload, config.timezone);
   res.status(result.status === 'created' ? 201 : 200).json(result);
 }));
 
 // Lightweight connectivity + device-key verification for the Android FinDos app.
-router.get('/ping', requireIngestAuth, (req, res) => {
-  res.json({ ok: true, via_device_key: Boolean(req.viaDeviceKey) });
-});
+router.get('/ping', ingestAuth, asyncHandler(async (req, res) => {
+  const rawState = req.query?.state || req.headers['x-findos-sync-state'];
+  const state = rawState === 'paused' ? 'paused' : 'active';
+  if (req.deviceKeyId) {
+    await updateDeviceSyncState(db, req.deviceKeyId, state, { touchLastUsed: state === 'active', ensureSchema });
+  }
+  res.json({
+    ok: true,
+    via_device_key: Boolean(req.viaDeviceKey),
+    sync_state: req.deviceKeyId ? state : null,
+  });
+}));
+
+// Sync lifecycle updates pushed from FinDos mobile app (active / paused / disconnected).
+router.post('/device-status', ingestAuth, asyncHandler(async (req, res) => {
+  const { state } = deviceStatusSchema.parse(req.body);
+  if (req.deviceKeyId) {
+    await updateDeviceSyncState(db, req.deviceKeyId, state, {
+      touchLastUsed: state === 'active',
+      ensureSchema,
+    });
+  }
+  res.json({ ok: true, state });
+}));
 
 const listQuery = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
@@ -154,4 +188,10 @@ router.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
   }
 }));
 
-module.exports = router;
+  return router;
+}
+
+const defaultRouter = createTransactionsRouter();
+defaultRouter.createTransactionsRouter = createTransactionsRouter;
+
+module.exports = defaultRouter;

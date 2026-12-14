@@ -70,10 +70,14 @@ CREATE TABLE IF NOT EXISTS device_keys (
   label        TEXT NOT NULL,
   key_prefix   TEXT NOT NULL,
   key_hash     TEXT NOT NULL UNIQUE,
-  last_used_at TIMESTAMPTZ,
-  revoked_at   TIMESTAMPTZ,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  last_used_at  TIMESTAMPTZ,
+  sync_state    TEXT NOT NULL DEFAULT 'waiting',
+  sync_state_at TIMESTAMPTZ,
+  revoked_at    TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE device_keys ADD COLUMN IF NOT EXISTS sync_state TEXT NOT NULL DEFAULT 'waiting';
+ALTER TABLE device_keys ADD COLUMN IF NOT EXISTS sync_state_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_device_keys_user ON device_keys (user_id);
 
 CREATE TABLE IF NOT EXISTS feedback (

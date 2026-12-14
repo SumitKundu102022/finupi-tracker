@@ -8,11 +8,12 @@ import ConfirmModal from './ConfirmModal';
 import { DeviceKeysSkeleton } from './Skeleton';
 
 interface Props {
+  refreshKey?: number;
   onKeysChanged?: (keys: DeviceKey[]) => void;
   showIngestEndpoint?: boolean;
 }
 
-export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = false }: Props) {
+export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestEndpoint = false }: Props) {
   const [keys, setKeys] = useState<DeviceKey[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(true);
   const [label, setLabel] = useState('');
@@ -34,11 +35,13 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
 
   const load = useCallback(() => {
     api<{ keys: DeviceKey[] }>('/device-keys')
-      .then((d) => { setKeys(d.keys); onKeysChanged?.(d.keys); })
+      .then((d) => { setKeys(d.keys); onKeysChanged?.(d.keys); setError(null); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingKeys(false));
   }, [onKeysChanged]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
 
   useEffect(() => {
     if (!pairUri) { setQrUrl(null); return; }
@@ -288,11 +291,32 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
             <motion.ul variants={fastStaggerContainer} initial="hidden" animate="visible" className="divide-y divide-[#1F2A38] text-sm">
               {keys.map((k) => {
                 const isRevoked = Boolean(k.revoked_at);
+                const state = k.sync_state ?? (k.last_used_at ? 'active' : 'waiting');
                 const dotClass = isRevoked
                   ? 'bg-[#64748B]'
-                  : k.last_used_at
+                  : state === 'active'
                   ? 'bg-[#10B981]'
+                  : state === 'disconnected'
+                  ? 'bg-[#EF4444]'
                   : 'bg-[#F59E0B]';
+                const statusPill = isRevoked
+                  ? { label: 'Revoked', cls: 'border-[#243142] bg-[#18212E] text-[#94A3B8]' }
+                  : state === 'active'
+                  ? { label: 'Active', cls: 'border-[#124E3B] bg-[#0E2E24] text-[#10B981]' }
+                  : state === 'paused'
+                  ? { label: 'Paused', cls: 'border-[#523C14] bg-[#282112] text-[#F59E0B]' }
+                  : state === 'disconnected'
+                  ? { label: 'Disconnected', cls: 'border-[#4C1D24] bg-[#2A161B] text-[#F87171]' }
+                  : { label: 'Waiting', cls: 'border-[#523C14] bg-[#282112] text-[#F59E0B]' };
+                const subText = isRevoked
+                  ? `Revoked on ${new Date(k.revoked_at!).toLocaleDateString('en-IN')}`
+                  : state === 'disconnected'
+                  ? `Disconnected from phone${k.sync_state_at ? ` · ${new Date(k.sync_state_at).toLocaleString('en-IN')}` : ''}`
+                  : state === 'paused'
+                  ? `Notifications paused on phone${k.sync_state_at ? ` · ${new Date(k.sync_state_at).toLocaleString('en-IN')}` : ''}`
+                  : k.last_used_at
+                  ? `Last used ${new Date(k.last_used_at).toLocaleString('en-IN')}`
+                  : 'Never used';
                 return (
                   <motion.li
                     key={k.id}
@@ -308,18 +332,12 @@ export default function DeviceKeysPanel({ onKeysChanged, showIngestEndpoint = fa
                           <span className="rounded-md border border-[#243142] bg-[#18212E] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8]">
                             {k.key_prefix}…
                           </span>
-                          {isRevoked && (
-                            <span className="rounded-full border border-[#243142] bg-[#18212E] px-2 py-0.5 text-[10px] font-semibold text-[#94A3B8]">
-                              Revoked
-                            </span>
-                          )}
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPill.cls}`}>
+                            {statusPill.label}
+                          </span>
                         </div>
                         <p className="mt-0.5 text-xs text-[#64748B]">
-                          {isRevoked
-                            ? `Revoked on ${new Date(k.revoked_at!).toLocaleDateString('en-IN')}`
-                            : k.last_used_at
-                            ? `Last used ${new Date(k.last_used_at).toLocaleString('en-IN')}`
-                            : 'Never used'}
+                          {subText}
                         </p>
                       </div>
                     </div>

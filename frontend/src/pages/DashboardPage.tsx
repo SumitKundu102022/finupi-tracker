@@ -68,11 +68,26 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, [tick, selectedMonth]);
 
-  // Near-real-time: re-poll while tab is visible & auto-refresh is enabled.
+  // Near-real-time: re-poll while tab is visible & refresh promptly when returning to the tab.
   useEffect(() => {
     if (!autoRefresh) return;
+    let lastFocusRefresh = 0;
     const id = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, POLL_MS);
-    return () => clearInterval(id);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusRefresh > 1500) {
+        lastFocusRefresh = now;
+        refresh();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [refresh, autoRefresh]);
 
   const handleToggleAutoRefresh = (next: boolean) => {
@@ -256,6 +271,7 @@ export default function DashboardPage() {
           >
             <motion.div layout="position">
               <DeviceKeysPanel
+                refreshKey={tick}
                 onKeysChanged={setDeviceKeys}
                 showIngestEndpoint={devUnlocked && devVisible}
               />

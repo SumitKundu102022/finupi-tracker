@@ -114,29 +114,61 @@ export default function Navbar({
       };
     }
     const active = deviceKeys.filter((k) => !k.revoked_at);
-    const used = active
-      .filter((k) => k.last_used_at)
-      .sort((a, b) => new Date(b.last_used_at!).getTime() - new Date(a.last_used_at!).getTime());
+    const effectiveState = (k: DeviceKey) => k.sync_state ?? (k.last_used_at ? 'active' : 'waiting');
+    const sortByRecent = (a: DeviceKey, b: DeviceKey) =>
+      new Date(b.sync_state_at || b.last_used_at || b.created_at).getTime() -
+      new Date(a.sync_state_at || a.last_used_at || a.created_at).getTime();
 
-    if (used.length > 0) {
-      const latest = used[0];
+    const live = active.filter((k) => effectiveState(k) === 'active').sort(sortByRecent);
+    if (live.length > 0) {
+      const latest = live[0];
+      const ts = latest.last_used_at || latest.sync_state_at || latest.created_at;
       return {
         dot: 'bg-[#10B981] animate-pulse',
         pill: 'border border-[#124E3B] bg-[#0E2E24] text-[#10B981]',
         label: 'Auto-Sync Active',
         shortLabel: 'Synced',
-        sub: `${latest.label} · ${relativeTime(latest.last_used_at!)}`,
+        sub: `${latest.label} · ${relativeTime(ts)}`,
       };
     }
-    if (active.length > 0) {
+
+    const paused = active.filter((k) => effectiveState(k) === 'paused').sort(sortByRecent);
+    if (paused.length > 0) {
+      const latest = paused[0];
+      const ts = latest.sync_state_at || latest.last_used_at || latest.created_at;
+      return {
+        dot: 'bg-[#F59E0B]',
+        pill: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]',
+        label: 'Sync Paused',
+        shortLabel: 'Paused',
+        sub: `${latest.label} · notification access paused (${relativeTime(ts)})`,
+      };
+    }
+
+    const waiting = active.filter((k) => effectiveState(k) === 'waiting').sort(sortByRecent);
+    if (waiting.length > 0) {
       return {
         dot: 'bg-[#F59E0B]',
         pill: 'border border-[#523C14] bg-[#282112] text-[#F59E0B]',
         label: 'Waiting for Phone',
         shortLabel: 'Waiting',
-        sub: `${active.length} key created · scan QR in FinDos`,
+        sub: `${waiting.length} key created · scan QR in FinDos`,
       };
     }
+
+    const disconnected = active.filter((k) => effectiveState(k) === 'disconnected').sort(sortByRecent);
+    if (disconnected.length > 0) {
+      const latest = disconnected[0];
+      const ts = latest.sync_state_at || latest.last_used_at || latest.created_at;
+      return {
+        dot: 'bg-[#EF4444]',
+        pill: 'border border-[#4C1D24] bg-[#2A161B] text-[#F87171]',
+        label: 'Phone Disconnected',
+        shortLabel: 'Disconnected',
+        sub: `${latest.label} · disconnected ${relativeTime(ts)}`,
+      };
+    }
+
     return {
       dot: 'bg-[#64748B]',
       pill: 'border border-[#243142] bg-[#18212E] text-[#94A3B8]',
@@ -178,7 +210,9 @@ export default function Navbar({
         action: onOpenMonthSetup,
       });
     }
-    if (deviceKeys.filter((k) => !k.revoked_at).length === 0) {
+    const activeKeys = deviceKeys.filter((k) => !k.revoked_at);
+    const activeState = (k: DeviceKey) => k.sync_state ?? (k.last_used_at ? 'active' : 'waiting');
+    if (activeKeys.length === 0) {
       list.push({
         id: 'no-device-key',
         tone: 'amber',
@@ -186,6 +220,24 @@ export default function Navbar({
         detail: 'Create a phone sync key so UPI notifications log automatically.',
         targetId: 'phone-sync-section',
       });
+    } else if (!activeKeys.some((k) => activeState(k) === 'active')) {
+      if (activeKeys.some((k) => activeState(k) === 'paused')) {
+        list.push({
+          id: 'sync-paused',
+          tone: 'amber',
+          title: 'Notifications paused in FinDos',
+          detail: 'Grant Notification access in FinDos on Android to resume auto-sync.',
+          targetId: 'phone-sync-section',
+        });
+      } else if (activeKeys.every((k) => activeState(k) === 'disconnected')) {
+        list.push({
+          id: 'sync-disconnected',
+          tone: 'red',
+          title: 'Phone disconnected',
+          detail: 'Reconnect in FinDos on Android or create a new sync key below.',
+          targetId: 'phone-sync-section',
+        });
+      }
     }
     if ((dashboard?.uncategorized_count ?? 0) > 0) {
       const n = dashboard!.uncategorized_count!;

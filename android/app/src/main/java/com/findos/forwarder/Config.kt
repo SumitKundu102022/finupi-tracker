@@ -135,6 +135,7 @@ object Config {
             .putString(KEY_URL, baseUrl.trim().trimEnd('/'))
             .putString(KEY_DEVICE_KEY, deviceKey.trim())
             .apply()
+        DeviceStatusReporter.markConfigChanged(ctx)
     }
 
     fun disconnect(ctx: Context) {
@@ -143,6 +144,7 @@ object Config {
             .remove(KEY_DEVICE_KEY)
             .remove(KEY_SYNC_TEXT)
             .apply()
+        DeviceStatusReporter.markConfigChanged(ctx)
     }
 
     fun url(ctx: Context): String {

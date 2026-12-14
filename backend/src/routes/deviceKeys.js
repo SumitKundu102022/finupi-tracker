@@ -8,8 +8,9 @@ const { generateDeviceKey, sha256 } = require('../auth/tokens');
 const router = express.Router();
 
 router.get('/', asyncHandler(async (req, res) => {
+  await require('../db/deviceSyncSchema').ensureDeviceSyncColumns(pool);
   const { rows } = await pool.query(
-    `SELECT id, label, key_prefix, last_used_at, revoked_at, created_at
+    `SELECT id, label, key_prefix, last_used_at, sync_state, sync_state_at, revoked_at, created_at
        FROM device_keys WHERE user_id=$1 ORDER BY created_at DESC`, [req.user.id]);
   res.json({ keys: rows });
 }));
