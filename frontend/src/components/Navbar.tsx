@@ -156,17 +156,24 @@ export default function Navbar({
       };
     }
 
+    const latestRevokedAt = deviceKeys
+      .filter((k) => Boolean(k.revoked_at))
+      .reduce((max, k) => Math.max(max, new Date(k.revoked_at!).getTime()), 0);
+
     const disconnected = active.filter((k) => effectiveState(k) === 'disconnected').sort(sortByRecent);
     if (disconnected.length > 0) {
       const latest = disconnected[0];
       const ts = latest.sync_state_at || latest.last_used_at || latest.created_at;
-      return {
-        dot: 'bg-[#EF4444]',
-        pill: 'border border-[#4C1D24] bg-[#2A161B] text-[#F87171]',
-        label: 'Phone Disconnected',
-        shortLabel: 'Disconnected',
-        sub: `${latest.label} · disconnected ${relativeTime(ts)}`,
-      };
+      const disconnectedAt = new Date(ts).getTime();
+      if (disconnectedAt > latestRevokedAt) {
+        return {
+          dot: 'bg-[#EF4444]',
+          pill: 'border border-[#4C1D24] bg-[#2A161B] text-[#F87171]',
+          label: 'Phone Disconnected',
+          shortLabel: 'Disconnected',
+          sub: `${latest.label} · disconnected ${relativeTime(ts)}`,
+        };
+      }
     }
 
     return {
@@ -230,13 +237,30 @@ export default function Navbar({
           targetId: 'phone-sync-section',
         });
       } else if (activeKeys.every((k) => activeState(k) === 'disconnected')) {
-        list.push({
-          id: 'sync-disconnected',
-          tone: 'red',
-          title: 'Phone disconnected',
-          detail: 'Reconnect in FinDos on Android or create a new sync key below.',
-          targetId: 'phone-sync-section',
-        });
+        const latestRevokedAt = deviceKeys
+          .filter((k) => Boolean(k.revoked_at))
+          .reduce((max, k) => Math.max(max, new Date(k.revoked_at!).getTime()), 0);
+        const latestDisconnectedAt = activeKeys.reduce(
+          (max, k) => Math.max(max, new Date(k.sync_state_at || k.last_used_at || k.created_at).getTime()),
+          0
+        );
+        if (latestDisconnectedAt > latestRevokedAt) {
+          list.push({
+            id: 'sync-disconnected',
+            tone: 'red',
+            title: 'Phone disconnected',
+            detail: 'Reconnect in FinDos on Android or create a new sync key below.',
+            targetId: 'phone-sync-section',
+          });
+        } else {
+          list.push({
+            id: 'no-device-key',
+            tone: 'amber',
+            title: 'Pair FinDos on Android',
+            detail: 'Create a phone sync key so UPI notifications log automatically.',
+            targetId: 'phone-sync-section',
+          });
+        }
       }
     }
     if ((dashboard?.uncategorized_count ?? 0) > 0) {

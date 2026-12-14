@@ -10,6 +10,7 @@ process.env.JWT_ACCESS_SECRET ||= 'test-access-secret-only';
 process.env.JWT_REFRESH_SECRET ||= 'test-refresh-secret-only';
 
 const { createTransactionsRouter } = require('../src/routes/transactions');
+const { createDeviceKeysRouter } = require('../src/routes/deviceKeys');
 const { updateDeviceSyncState } = require('../src/services/deviceSync');
 
 function createMockDb(initialKeys = []) {
@@ -34,6 +35,23 @@ function createMockDb(initialKeys = []) {
       const key = keys.find((k) => k.id === params[0] && k.revoked_at === null);
       if (!key) return { rows: [], rowCount: 0 };
       key.sync_state = params[1];
+      key.sync_state_at = new Date().toISOString();
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (q.startsWith('UPDATE device_keys SET revoked_at = now() WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL')) {
+      const key = keys.find((k) => k.id === params[0] && k.user_id === params[1] && k.revoked_at === null);
+      if (!key) return { rows: [], rowCount: 0 };
+      key.revoked_at = new Date().toISOString();
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (q.startsWith('UPDATE device_keys SET revoked_at = NULL')) {
+      const key = keys.find((k) => k.id === params[0] && k.user_id === params[1] && k.revoked_at !== null);
+      if (!key) return { rows: [], rowCount: 0 };
+      key.revoked_at = null;
+      if (key.sync_state === 'disconnected') key.sync_state = 'waiting';
+      else if (!key.sync_state) key.sync_state = key.last_used_at ? 'active' : 'waiting';
       key.sync_state_at = new Date().toISOString();
       return { rows: [], rowCount: 1 };
     }
@@ -226,4 +244,70 @@ test('updateDeviceSyncState rejects invalid states and skips revoked keys', asyn
   const updatedRevoked = await updateDeviceSyncState(db, 'dk-r', 'paused', { ensureSchema: false });
   assert.equal(updatedRevoked, false);
   assert.equal(revoked.sync_state, 'active');
+});
+
+test('POST /api/device-keys/:id/grant restores revoked keys cleanly', async () => {
+  const activeRevokedId = '11111111-1111-4111-8111-111111111111';
+  const disconnectedRevokedId = '22222222-2222-4222-8222-222222222222';
+  const alreadyActiveId = '33333333-3333-4333-8333-333333333333';
+  const db = createMockDb([
+    {
+      id: activeRevokedId,
+      user_id: 'u-1',
+      sync_state: 'active',
+      sync_state_at: '2026-12-10T10:00:00.000Z',
+      last_used_at: '2026-12-10T10:00:00.000Z',
+      revoked_at: null,
+    },
+    {
+      id: disconnectedRevokedId,
+      user_id: 'u-1',
+      sync_state: 'disconnected',
+      sync_state_at: '2026-12-10T09:00:00.000Z',
+      last_used_at: '2026-12-10T08:00:00.000Z',
+      revoked_at: '2026-12-10T10:00:00.000Z',
+    },
+    {
+      id: alreadyActiveId,
+      user_id: 'u-1',
+      sync_state: 'active',
+      sync_state_at: null,
+      last_used_at: null,
+      revoked_at: null,
+    },
+  ]);
+
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.user = { id: 'u-1' }; next(); });
+  app.use('/api/device-keys', createDeviceKeysRouter({ db, ensureSchema: false }));
+  app.use((err, _req, res, _next) => {
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
+    return res.status(500).json({ error: 'Internal server error' });
+  });
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const revRes = await fetch(`${baseUrl}/api/device-keys/${activeRevokedId}/revoke`, { method: 'POST' });
+    assert.equal(revRes.status, 204);
+    assert.ok(db._keys[0].revoked_at);
+
+    const grantActiveRes = await fetch(`${baseUrl}/api/device-keys/${activeRevokedId}/grant`, { method: 'POST' });
+    assert.equal(grantActiveRes.status, 204);
+    assert.equal(db._keys[0].revoked_at, null);
+    assert.equal(db._keys[0].sync_state, 'active');
+
+    const grantDiscRes = await fetch(`${baseUrl}/api/device-keys/${disconnectedRevokedId}/grant`, { method: 'POST' });
+    assert.equal(grantDiscRes.status, 204);
+    assert.equal(db._keys[1].revoked_at, null);
+    assert.equal(db._keys[1].sync_state, 'waiting');
+
+    const grantUnrevokedRes = await fetch(`${baseUrl}/api/device-keys/${alreadyActiveId}/grant`, { method: 'POST' });
+    assert.equal(grantUnrevokedRes.status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

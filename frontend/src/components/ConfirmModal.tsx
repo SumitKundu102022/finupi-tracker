@@ -8,7 +8,7 @@ interface Props {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  tone?: 'danger' | 'warning';
+  tone?: 'danger' | 'warning' | 'primary';
   busy?: boolean;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
@@ -27,6 +27,8 @@ export default function ConfirmModal({
 }: Props) {
   const confirmBtnCls = tone === 'warning'
     ? 'bg-[#F59E0B] text-[#052E16] hover:bg-amber-400 focus:ring-amber-500/25'
+    : tone === 'primary'
+    ? 'bg-[#10B981] text-[#052E16] hover:bg-[#34D399] focus:ring-[#10B981]/25'
     : 'bg-[#EF4444] text-white hover:bg-red-500 focus:ring-red-500/25';
 
   return (

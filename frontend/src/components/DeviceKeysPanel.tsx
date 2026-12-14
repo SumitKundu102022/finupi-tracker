@@ -23,7 +23,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ kind: 'revoke' | 'delete'; key: DeviceKey } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'revoke' | 'grant' | 'delete'; key: DeviceKey } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const serverBase = (import.meta.env.VITE_PUBLIC_API_URL || API_ORIGIN || window.location.origin).replace(/\/+$/, '');
@@ -76,6 +76,8 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
     try {
       if (pendingAction.kind === 'revoke') {
         await post(`/device-keys/${pendingAction.key.id}/revoke`);
+      } else if (pendingAction.kind === 'grant') {
+        await post(`/device-keys/${pendingAction.key.id}/grant`);
       } else {
         await del(`/device-keys/${pendingAction.key.id}`);
       }
@@ -322,7 +324,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
                     key={k.id}
                     layout="position"
                     variants={staggerItem}
-                    className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#18212E]/70"
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#18212E]/70"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} />
@@ -342,14 +344,24 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
                       </div>
                     </div>
                     {isRevoked ? (
-                      <motion.button
-                        type="button"
-                        onClick={() => setPendingAction({ kind: 'delete', key: k })}
-                        {...tactileProps()}
-                        className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3 text-xs font-medium text-[#F87171] transition-colors hover:bg-[#3A1C23]"
-                      >
-                        Delete
-                      </motion.button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <motion.button
+                          type="button"
+                          onClick={() => setPendingAction({ kind: 'grant', key: k })}
+                          {...tactileProps()}
+                          className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#124E3B] bg-[#0E2E24] px-3 text-xs font-medium text-[#10B981] transition-colors hover:bg-[#133D2F]"
+                        >
+                          Grant Access
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          onClick={() => setPendingAction({ kind: 'delete', key: k })}
+                          {...tactileProps()}
+                          className="inline-flex h-8 shrink-0 items-center rounded-xl border border-[#4C1D24] bg-[#2A161B] px-3 text-xs font-medium text-[#F87171] transition-colors hover:bg-[#3A1C23]"
+                        >
+                          Delete
+                        </motion.button>
+                      </div>
                     ) : (
                       <motion.button
                         type="button"
@@ -376,14 +388,28 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
 
       <ConfirmModal
         open={Boolean(pendingAction)}
-        tone={pendingAction?.kind === 'revoke' ? 'warning' : 'danger'}
-        title={pendingAction?.kind === 'revoke' ? 'Revoke phone sync key?' : 'Delete revoked key?'}
+        tone={pendingAction?.kind === 'revoke' ? 'warning' : pendingAction?.kind === 'grant' ? 'primary' : 'danger'}
+        title={
+          pendingAction?.kind === 'revoke'
+            ? 'Revoke phone sync key?'
+            : pendingAction?.kind === 'grant'
+            ? 'Grant access to phone sync key?'
+            : 'Delete revoked key?'
+        }
         message={
           pendingAction?.kind === 'revoke'
             ? 'The phone using this key will immediately stop syncing new UPI and bank SMS notifications.'
+            : pendingAction?.kind === 'grant'
+            ? 'This reactivates the key so the paired FinDos app can resume syncing UPI and bank notifications.'
             : 'This permanently removes the revoked key from your Phone sync keys list. Existing transactions are kept.'
         }
-        confirmLabel={pendingAction?.kind === 'revoke' ? 'Revoke key' : 'Delete key'}
+        confirmLabel={
+          pendingAction?.kind === 'revoke'
+            ? 'Revoke key'
+            : pendingAction?.kind === 'grant'
+            ? 'Grant Access'
+            : 'Delete key'
+        }
         busy={actionBusy}
         onConfirm={confirmKeyAction}
         onCancel={() => setPendingAction(null)}
