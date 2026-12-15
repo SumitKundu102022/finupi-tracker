@@ -294,7 +294,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
       {/* Create Key Toolbar */}
       <form onSubmit={create} className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3">
         <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-          Device label
+          Device Name
         </label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
@@ -304,7 +304,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
             </svg>
             <input
               className="h-10 w-full rounded-xl border border-[#243142] bg-[#131A24] pl-9 pr-3 text-sm text-[#F8FAFC] outline-none transition placeholder:text-[#64748B] hover:border-[#334155] focus:border-[#10B981] focus:ring-4 focus:ring-[#10B981]/15"
-              placeholder="e.g. Pixel 8, OnePlus 12…"
+              placeholder="Enter your phone name"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               required
@@ -317,8 +317,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
             {...tactileProps(busy || !label.trim())}
             className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#052E16] shadow-sm shadow-[#10B981]/20 transition-colors hover:bg-[#34D399] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span>+</span>
-            <span>{busy ? 'Creating…' : 'Create key'}</span>
+            <span>{busy ? 'Generating…' : 'Generate QR Code'}</span>
           </motion.button>
         </div>
       </form>
