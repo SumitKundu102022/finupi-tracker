@@ -13,6 +13,7 @@ process.env.JWT_REFRESH_SECRET ||= 'test-refresh-secret-only';
 const { createAuthRouter } = require('../src/routes/auth');
 const { createAuthMiddleware } = require('../src/middleware/auth');
 const { createTransactionsRouter } = require('../src/routes/transactions');
+const { createDeviceKeysRouter } = require('../src/routes/deviceKeys');
 
 function createMockDb(initialUsers = []) {
   const users = initialUsers.map((u) => ({ ...u }));
@@ -218,6 +219,26 @@ function createMockDb(initialUsers = []) {
       return { rows: [{ id: match.id }], rowCount: 1 };
     }
 
+    if (q.startsWith('UPDATE device_pairing_codes SET used_at = COALESCE(used_at, now()) WHERE user_id=$1 AND used_at IS NULL')) {
+      pairingCodes.filter((c) => c.user_id === params[0] && !c.used_at).forEach((c) => { c.used_at = new Date().toISOString(); });
+      return { rows: [], rowCount: 0 };
+    }
+
+    if (q.startsWith('SELECT id, label, key_prefix, last_used_at, sync_state, sync_state_at, revoked_at, created_at FROM device_keys')) {
+      const found = deviceKeys.filter((k) => k.user_id === params[0]);
+      return { rows: found, rowCount: found.length };
+    }
+
+    if (q.startsWith('SELECT expires_at FROM device_pairing_codes WHERE user_id=$1 AND used_at IS NULL')) {
+      const now = Date.now();
+      const found = [...pairingCodes]
+        .reverse()
+        .filter((c) => c.user_id === params[0] && !c.used_at && new Date(c.expires_at).getTime() > now)
+        .slice(0, 1)
+        .map((c) => ({ expires_at: c.expires_at }));
+      return { rows: found, rowCount: found.length };
+    }
+
     if (q.startsWith('SELECT ud.id, ud.device_id, ud.device_name')) {
       const found = userDevices
         .filter((d) => d.user_id === params[0])
@@ -243,6 +264,7 @@ async function withApp(db, fn) {
   const app = express();
   app.use(express.json());
   app.use('/api/auth', createAuthRouter({ db, ensureSchema: false, enableRateLimit: false }));
+  app.use('/api/device-keys', requireAuth, createDeviceKeysRouter({ db, ensureSchema: false }));
   app.use('/api/transactions', createTransactionsRouter({ db, ingestAuth: requireIngestAuth, ensureSchema: false }));
   app.get('/api/protected-check', requireAuth, (req, res) => {
     res.json({ userId: req.user.id, email: req.user.email, deviceSessionId: req.deviceSessionId || null });
@@ -372,6 +394,13 @@ test('single-use 6-character pairing code links device once and rejects replay o
     assert.equal(email, 'pair@example.com');
     assert.equal(code.length, 6);
 
+    const beforeKeysRes = await fetch(`${baseUrl}/api/device-keys`, {
+      headers: { Authorization: `Bearer ${seed.accessToken}` },
+    });
+    assert.equal(beforeKeysRes.status, 200);
+    const beforeKeys = await beforeKeysRes.json();
+    assert.ok(beforeKeys.active_pairing_expires_at);
+
     const pairRes = await fetch(`${baseUrl}/api/auth/pair-device`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -387,6 +416,14 @@ test('single-use 6-character pairing code links device once and rejects replay o
     const paired = await pairRes.json();
     assert.equal(paired.user.id, user.id);
     assert.equal(paired.device.device_name, 'OnePlus 12');
+
+    // Once paired, GET /api/device-keys reports active_pairing_expires_at === null so UI hides the code
+    const afterKeysRes = await fetch(`${baseUrl}/api/device-keys`, {
+      headers: { Authorization: `Bearer ${seed.accessToken}` },
+    });
+    assert.equal(afterKeysRes.status, 200);
+    const afterKeys = await afterKeysRes.json();
+    assert.equal(afterKeys.active_pairing_expires_at, null);
 
     // Replay must fail immediately (single-use)
     const replayPair = await fetch(`${baseUrl}/api/auth/pair-device`, {

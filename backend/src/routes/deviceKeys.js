@@ -4,6 +4,7 @@ const { z } = require('zod');
 const pool = require('../db');
 const { HttpError, asyncHandler } = require('../lib/http');
 const { generateDeviceKey, sha256 } = require('../auth/tokens');
+const { ensureMobileDeviceSchema } = require('../db/mobileDeviceSchema');
 
 function createDeviceKeysRouter({
   db = pool,
@@ -13,12 +14,26 @@ function createDeviceKeysRouter({
 
   router.get('/', asyncHandler(async (req, res) => {
     if (ensureSchema) {
-      await require('../db/deviceSyncSchema').ensureDeviceSyncColumns(db);
+      await ensureMobileDeviceSchema(db);
     }
-    const { rows } = await db.query(
-      `SELECT id, label, key_prefix, last_used_at, sync_state, sync_state_at, revoked_at, created_at
-         FROM device_keys WHERE user_id=$1 ORDER BY created_at DESC`, [req.user.id]);
-    res.json({ keys: rows });
+    const [{ rows }, { rows: codeRows }] = await Promise.all([
+      db.query(
+        `SELECT id, label, key_prefix, last_used_at, sync_state, sync_state_at, revoked_at, created_at
+           FROM device_keys WHERE user_id=$1 ORDER BY created_at DESC`,
+        [req.user.id]
+      ),
+      db.query(
+        `SELECT expires_at
+           FROM device_pairing_codes
+          WHERE user_id=$1 AND used_at IS NULL AND expires_at > now()
+          ORDER BY created_at DESC LIMIT 1`,
+        [req.user.id]
+      ),
+    ]);
+    res.json({
+      keys: rows,
+      active_pairing_expires_at: codeRows[0]?.expires_at ?? null,
+    });
   }));
 
   router.post('/', asyncHandler(async (req, res) => {

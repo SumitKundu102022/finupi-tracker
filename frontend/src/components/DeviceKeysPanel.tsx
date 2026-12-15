@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { AnimatePresence, motion } from 'framer-motion';
 import { API_ORIGIN, api, del, post } from '../lib/api';
@@ -22,9 +22,11 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
   const [copied, setCopied] = useState(false);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [pairingCode, setPairingCode] = useState<{ code: string; expiresAt: number; email: string } | null>(null);
+  const [pairSuccess, setPairSuccess] = useState(false);
   const [pairingBusy, setPairingBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const pairingSeqRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ kind: 'revoke' | 'grant' | 'delete'; key: DeviceKey } | null>(null);
@@ -38,14 +40,40 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
     : null;
 
   const load = useCallback(() => {
-    api<{ keys: DeviceKey[] }>('/device-keys')
-      .then((d) => { setKeys(d.keys); onKeysChanged?.(d.keys); setError(null); })
+    const seqAtStart = pairingSeqRef.current;
+    api<{ keys: DeviceKey[]; active_pairing_expires_at?: string | null }>('/device-keys')
+      .then((d) => {
+        setKeys(d.keys);
+        onKeysChanged?.(d.keys);
+        setError(null);
+        if (pairingSeqRef.current === seqAtStart && d.active_pairing_expires_at === null) {
+          setPairingCode((prev) => {
+            if (prev) setPairSuccess(true);
+            return null;
+          });
+        }
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingKeys(false));
   }, [onKeysChanged]);
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  // Fast poll while waiting for a 6-char pairing code so it disappears immediately once claimed.
+  useEffect(() => {
+    if (!pairingCode) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 2500);
+    return () => clearInterval(id);
+  }, [pairingCode, load]);
+
+  useEffect(() => {
+    if (!pairSuccess) return;
+    const id = setTimeout(() => setPairSuccess(false), 4500);
+    return () => clearTimeout(id);
+  }, [pairSuccess]);
 
   useEffect(() => {
     if (!pairUri) { setQrUrl(null); return; }
@@ -69,12 +97,16 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
   }, [pairingCode]);
 
   async function generatePairingCode() {
+    const reqSeq = ++pairingSeqRef.current;
     setError(null);
+    setPairSuccess(false);
     setCopiedCode(false);
     setPairingBusy(true);
     try {
       const r = await post<{ code: string; expires_at: string; email: string }>('/auth/device-pairing-code');
-      setPairingCode({ code: r.code, expiresAt: new Date(r.expires_at).getTime(), email: r.email });
+      if (pairingSeqRef.current === reqSeq) {
+        setPairingCode({ code: r.code, expiresAt: new Date(r.expires_at).getTime(), email: r.email });
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -213,8 +245,8 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
           </motion.button>
         </div>
 
-        <AnimatePresence>
-          {pairingCode && secondsLeft > 0 && (
+        <AnimatePresence mode="wait">
+          {pairingCode && secondsLeft > 0 ? (
             <motion.div
               key="pairing-code-box"
               variants={fadeInUp}
@@ -243,7 +275,19 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
                 {copiedCode ? 'Copied!' : 'Copy code'}
               </motion.button>
             </motion.div>
-          )}
+          ) : pairSuccess ? (
+            <motion.div
+              key="pairing-success-box"
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="mt-3 flex items-center gap-2 rounded-xl border border-[#124E3B] bg-[#0E2E24]/50 px-3.5 py-2.5 text-xs font-medium text-[#10B981]"
+            >
+              <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+              <span>Phone connected! Pairing code cleared automatically.</span>
+            </motion.div>
+          ) : null}
         </AnimatePresence>
       </div>
 
@@ -420,9 +464,6 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate font-medium text-[#F8FAFC]">{k.label}</p>
-                          <span className="rounded-md border border-[#243142] bg-[#18212E] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8]">
-                            {k.key_prefix}…
-                          </span>
                           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPill.cls}`}>
                             {statusPill.label}
                           </span>

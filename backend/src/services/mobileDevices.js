@@ -86,6 +86,11 @@ async function linkMobileDeviceSession(
       [user.id, deviceId, safeLabel, clientType, refreshHash, refreshExpires, deviceKeyId]
     );
 
+    await client.query(
+      'UPDATE device_pairing_codes SET used_at = COALESCE(used_at, now()) WHERE user_id=$1 AND used_at IS NULL',
+      [user.id]
+    );
+
     await client.query('COMMIT');
     const device = devUpsert.rows[0];
     const accessToken = signMobileAccess(user, device.id);
