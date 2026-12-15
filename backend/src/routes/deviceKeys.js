@@ -45,6 +45,10 @@ function createDeviceKeysRouter({
       [id, req.user.id]
     );
     if (!rowCount) throw new HttpError(404, 'Key not found or already revoked', 'NOT_FOUND');
+    await db.query(
+      'UPDATE user_devices SET revoked_at = now(), token_hash = NULL WHERE device_key_id=$1 AND user_id=$2 AND revoked_at IS NULL',
+      [id, req.user.id]
+    ).catch(() => {});
     res.status(204).end();
   }));
 
@@ -72,6 +76,10 @@ function createDeviceKeysRouter({
 
   router.delete('/:id', asyncHandler(async (req, res) => {
     const id = idParam.parse(req.params.id);
+    await db.query(
+      'UPDATE user_devices SET revoked_at = COALESCE(revoked_at, now()), token_hash = NULL WHERE device_key_id=$1 AND user_id=$2',
+      [id, req.user.id]
+    ).catch(() => {});
     const { rowCount } = await db.query(
       'DELETE FROM device_keys WHERE id=$1 AND user_id=$2 AND revoked_at IS NOT NULL',
       [id, req.user.id]

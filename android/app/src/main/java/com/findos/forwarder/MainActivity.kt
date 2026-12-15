@@ -1,12 +1,10 @@
 package com.findos.forwarder
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -15,17 +13,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.InputType
 import android.text.TextUtils
-import android.view.ActionMode
 import android.view.Gravity
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -34,17 +24,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.widget.doAfterTextChanged
 import androidx.work.WorkManager
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,16 +38,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var testJob: Job? = null
     private var activeTab = 0 // 0 = Setup, 1 = Forwarded
-    private var keyVisible = false
-    private var splashOverlay: View? = null
 
     // Palette matching the dark FlutterFlow FinDos design
     private val cBg = Color.parseColor("#0B1018")
@@ -110,13 +92,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var batIconImg: ImageView
     private lateinit var batteryConfigureBtn: TextView
 
-    private lateinit var urlInput: EditText
-    private lateinit var keyInput: EditText
-    private lateinit var keyEyeImg: ImageView
+    private lateinit var linkedEmailText: TextView
+    private lateinit var linkedDeviceText: TextView
+    private lateinit var linkedModeBadge: TextView
     private lateinit var testBtn: LinearLayout
     private lateinit var testBtnText: TextView
-    private lateinit var saveBtn: LinearLayout
-    private lateinit var saveBtnText: TextView
     private lateinit var testResultText: TextView
     private lateinit var disconnectBtn: LinearLayout
     private lateinit var disconnectBtnText: TextView
@@ -128,8 +108,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabFwdIcon: ImageView
     private lateinit var tabFwdText: TextView
 
-    private val qrLauncher = registerForActivityResult(ScanContract()) { result ->
-        val contents = result.contents ?: return@registerForActivityResult
+    private val qrLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val contents = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT) ?: return@registerForActivityResult
         applyPairingPayload(contents)
     }
 
@@ -150,6 +131,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val hasPairingLink = intent?.data?.let { it.scheme == "findos" && it.host == "pair" } == true
+        if (!TokenManager.hasLinkedSession(this) && !hasPairingLink) {
+            redirectToAuth(startAtSignIn = false)
+            return
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = cBg
         window.navigationBarColor = cBg
@@ -157,10 +144,17 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
-        val showSplash = savedInstanceState == null && intent?.data == null
-        buildUi(showSplash)
+        buildUi()
         window.setBackgroundDrawable(ColorDrawable(cBg))
         handlePairingIntent(intent)
+
+        uiScope.launch {
+            AuthSessionBus.revokedEvents.collect {
+                if (!isFinishing && !isDestroyed) {
+                    redirectToAuth(startAtSignIn = true)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -171,6 +165,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val hasPairingLink = intent?.data?.let { it.scheme == "findos" && it.host == "pair" } == true
+        if (!TokenManager.hasLinkedSession(this) && !hasPairingLink) {
+            redirectToAuth(startAtSignIn = true)
+            return
+        }
         getSharedPreferences("findos_forwarder", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefsListener)
         refreshStatus()
@@ -185,8 +184,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        splashOverlay?.animate()?.cancel()
-        splashOverlay = null
         super.onDestroy()
         uiScope.cancel()
     }
@@ -205,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         if (strokeColor != null) setStroke(dp(strokeDp), strokeColor)
     }
 
-    private fun buildUi(showSplash: Boolean) {
+    private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cBg)
@@ -229,118 +226,17 @@ class MainActivity : AppCompatActivity() {
         val navWrapper = buildBottomNav()
         root.addView(navWrapper)
 
-        val outerRoot = FrameLayout(this).apply {
-            setBackgroundColor(cBg)
-        }
-        outerRoot.addView(
-            root,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            ),
-        )
-
-        if (showSplash) {
-            val splash = buildSplashOverlay()
-            splashOverlay = splash
-            outerRoot.addView(
-                splash,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                ),
-            )
-            splash.postDelayed(
-                {
-                    if (!isFinishing && !isDestroyed) {
-                        splash.animate()
-                            .alpha(0f)
-                            .setDuration(260L)
-                            .setInterpolator(DecelerateInterpolator())
-                            .withEndAction {
-                                (splash.parent as? ViewGroup)?.removeView(splash)
-                                if (splashOverlay === splash) splashOverlay = null
-                            }
-                            .start()
-                    }
-                },
-                900L,
-            )
-        }
-
         // Apply safe-area insets so status bar & bottom navigation bar never clip or misalign
-        ViewCompat.setOnApplyWindowInsetsListener(outerRoot) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             contentFrame.setPadding(0, bars.top, 0, 0)
             navWrapper.setPadding(0, 0, 0, bars.bottom)
             insets
         }
 
-        setContentView(outerRoot)
+        setContentView(root)
         updateTabVisuals()
         updateButtonStates()
-    }
-
-    private fun buildSplashOverlay(): View {
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(cBg)
-            isClickable = true
-            isFocusable = true
-        }
-
-        val centerBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER,
-            )
-        }
-
-        val logoBadge = FrameLayout(this).apply {
-            background = roundedBox(cEmeraldBadgeBg, 22f, cEmeraldMuted, 1)
-            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(18)
-            }
-            addView(
-                ImageView(this@MainActivity).apply {
-                    setImageResource(R.drawable.ic_rupee)
-                    imageTintList = ColorStateList.valueOf(cEmerald)
-                    layoutParams = FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER)
-                },
-            )
-        }
-        centerBox.addView(logoBadge)
-
-        centerBox.addView(
-            TextView(this).apply {
-                text = "FinDos"
-                textSize = 26f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(cTextPrimary)
-                gravity = Gravity.CENTER
-            },
-        )
-
-        centerBox.addView(
-            TextView(this).apply {
-                text = "Smart UPI Forwarder"
-                textSize = 13f
-                setTextColor(cTextSecondary)
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    topMargin = dp(6)
-                }
-            },
-        )
-
-        overlay.addView(centerBox)
-        return overlay
     }
 
     private fun buildSetupTab(): ScrollView {
@@ -614,101 +510,74 @@ class MainActivity : AppCompatActivity() {
         permCard.addView(batteryRow)
         container.addView(permCard, spaceBottom(20))
 
-        // 5. Step 2 · Connect dashboard
-        container.addView(sectionHeader("2", "Connect to dashboard"), spaceBottom(10))
+        // 5. Step 2 · Linked Account & Sync Status
+        container.addView(sectionHeader("2", "Linked account"), spaceBottom(10))
 
         val connectCard = makeCard().apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
 
-        val scanBtn = LinearLayout(this).apply {
+        val accountRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = roundedBox(cEmerald, 12f)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val acctIconBox = FrameLayout(this).apply {
+            background = roundedBox(cEmeraldBadgeBg, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
             addView(
                 ImageView(this@MainActivity).apply {
-                    setImageResource(R.drawable.ic_qr)
-                    setColorFilter(cEmeraldDarkText)
-                    layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) }
+                    setImageResource(R.drawable.ic_mail)
+                    setColorFilter(cEmerald)
+                    val p = dp(9)
+                    setPadding(p, p, p, p)
                 },
             )
-            addView(
-                TextView(this@MainActivity).apply {
-                    text = "Scan QR code"
-                    textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(cEmeraldDarkText)
-                },
-            )
-            setOnClickListener { startQrFlow() }
         }
-        connectCard.addView(scanBtn)
-
-        val orRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, dp(14))
+        val acctLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
         }
-        orRow.addView(View(this).apply {
-            setBackgroundColor(cBorder)
-            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
-        })
-        orRow.addView(TextView(this).apply {
-            text = "or enter manually"
+        linkedEmailText = TextView(this).apply {
+            text = "Not linked"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        linkedDeviceText = TextView(this).apply {
+            text = ApiClient.deviceDisplayName()
             textSize = 12f
             setTextColor(cTextMuted)
-            setPadding(dp(10), 0, dp(10), 0)
-        })
-        orRow.addView(View(this).apply {
-            setBackgroundColor(cBorder)
-            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
-        })
-        connectCard.addView(orRow)
-
-        connectCard.addView(fieldLabel("Server URL"))
-        urlInput = createProtectedUrlEditText()
-        connectCard.addView(
-            makeInputBox(
-                leftIconRes = R.drawable.ic_globe,
-                editText = urlInput,
-                rightExtra = null,
-                onPaste = { pasteInto(urlInput, "Pasted Server URL") },
-            ),
-            spaceBottom(12),
-        )
-
-        connectCard.addView(fieldLabel("Device key"))
-        keyInput = EditText(this).apply {
-            hint = "Enter your device key"
-            setHintTextColor(cTextMuted)
-            setTextColor(cTextPrimary)
-            textSize = 13.5f
-            background = null
-            isSingleLine = true
-            minHeight = dp(40)
-            gravity = Gravity.CENTER_VERTICAL
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(Config.key(this@MainActivity))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            doAfterTextChanged { updateButtonStates() }
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        keyEyeImg = ImageView(this).apply {
-            setImageResource(R.drawable.ic_eye)
-            setColorFilter(cTextSecondary)
-            val p = dp(8)
-            setPadding(p, p, p, p)
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            setOnClickListener { toggleKeyVisibility() }
+        acctLabels.addView(linkedEmailText)
+        acctLabels.addView(linkedDeviceText)
+
+        linkedModeBadge = TextView(this).apply {
+            text = "Linked"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cEmerald)
+            background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
         }
+        accountRow.addView(acctIconBox)
+        accountRow.addView(acctLabels)
+        accountRow.addView(linkedModeBadge)
+        connectCard.addView(accountRow, spaceBottom(12))
+
         connectCard.addView(
-            makeInputBox(
-                leftIconRes = R.drawable.ic_key,
-                editText = keyInput,
-                rightExtra = keyEyeImg,
-                onPaste = { pasteInto(keyInput, "Pasted device key") },
-            ),
-            spaceBottom(16),
+            TextView(this).apply {
+                text = "Device credentials are stored hardware-encrypted via Android Keystore and can be revoked anytime from the web dashboard."
+                textSize = 12f
+                setTextColor(cTextSecondary)
+            },
+            spaceBottom(14),
         )
 
         val btnRow = LinearLayout(this).apply {
@@ -718,7 +587,7 @@ class MainActivity : AppCompatActivity() {
             text = "Test connection"
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(cTextMuted)
+            setTextColor(cTextPrimary)
         }
         testBtn = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -728,22 +597,31 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { runConnectionTest() }
         }
 
-        saveBtnText = TextView(this).apply {
-            text = "Save"
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(cEmeraldDarkText)
-        }
-        saveBtn = LinearLayout(this).apply {
+        val qrBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = roundedBox(cEmeraldMuted, 12f)
+            background = roundedBox(cEmerald, 12f)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
-            addView(saveBtnText)
-            setOnClickListener { saveInputs(showToast = true) }
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_qr)
+                    setColorFilter(cEmeraldDarkText)
+                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) }
+                },
+            )
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "Scan QR"
+                    textSize = 13.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(cEmeraldDarkText)
+                },
+            )
+            setOnClickListener { startQrFlow() }
         }
 
         btnRow.addView(testBtn)
-        btnRow.addView(saveBtn)
+        btnRow.addView(qrBtn)
         connectCard.addView(btnRow)
 
         testResultText = TextView(this).apply {
@@ -754,9 +632,9 @@ class MainActivity : AppCompatActivity() {
         connectCard.addView(testResultText)
         container.addView(connectCard, spaceBottom(14))
 
-        // 6. Disconnect button (above Private by design)
+        // 6. Disconnect / Unlink Account button (above Private by design)
         disconnectBtnText = TextView(this).apply {
-            text = "Disconnect"
+            text = "Disconnect / Unlink Account"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(cRedText)
@@ -1074,148 +952,53 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun makeInputBox(
-        leftIconRes: Int,
-        editText: EditText,
-        rightExtra: View?,
-        onPaste: () -> Unit,
-    ): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = roundedBox(cInputBg, 12f, cInputBorder)
-        setPadding(dp(12), dp(4), dp(8), dp(4))
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48))
-
-        addView(
-            ImageView(this@MainActivity).apply {
-                setImageResource(leftIconRes)
-                setColorFilter(cTextMuted)
-                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10) }
-            },
-        )
-        addView(editText)
-        if (rightExtra != null) addView(rightExtra)
-        addView(
-            ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_paste)
-                setColorFilter(cTextSecondary)
-                val p = dp(8)
-                setPadding(p, p, p, p)
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-                contentDescription = "Paste from clipboard"
-                setOnClickListener { onPaste() }
-            },
-        )
-    }
-
-    private fun pasteInto(target: EditText, label: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
-        if (clip.isEmpty()) {
-            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-            return
-        }
-        target.setText(clip)
-        target.setSelection(clip.length)
-        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun toggleKeyVisibility() {
-        keyVisible = !keyVisible
-        val sel = keyInput.selectionEnd.coerceAtLeast(0)
-        keyInput.inputType = if (keyVisible) {
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        } else {
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        keyInput.setSelection(sel.coerceAtMost(keyInput.text?.length ?: 0))
-        keyEyeImg.setImageResource(if (keyVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
-    }
-
-    private fun noCopyActionModeCallback(): ActionMode.Callback = object : ActionMode.Callback {
-        override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean = false
-        override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean = false
-        override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean = false
-        override fun onDestroyActionMode(mode: ActionMode?) {}
-    }
-
-    private fun createProtectedUrlEditText(): EditText = object : AppCompatEditText(this) {
-        override fun onTextContextMenuItem(id: Int): Boolean {
-            return when (id) {
-                android.R.id.copy,
-                android.R.id.cut,
-                android.R.id.copyUrl,
-                android.R.id.shareText -> false
-                else -> super.onTextContextMenuItem(id)
-            }
-        }
-
-        override fun isSuggestionsEnabled(): Boolean = false
-
-        override fun performLongClick(): Boolean = true
-
-        override fun performLongClick(x: Float, y: Float): Boolean = true
-    }.apply {
-        hint = "Enter your server URL"
-        setHintTextColor(cTextMuted)
-        setTextColor(cTextPrimary)
-        textSize = 13.5f
-        background = null
-        isSingleLine = true
-        minHeight = dp(40)
-        gravity = Gravity.CENTER_VERTICAL
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        typeface = Typeface.DEFAULT
-        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        isLongClickable = false
-        setOnDragListener { _, _ -> true }
-        customSelectionActionModeCallback = noCopyActionModeCallback()
-        customInsertionActionModeCallback = noCopyActionModeCallback()
-        setText(Config.url(this@MainActivity))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        doAfterTextChanged { updateButtonStates() }
-    }
-
     private fun updateButtonStates() {
-        val u = urlInput.text?.toString().orEmpty().trim()
-        val k = keyInput.text?.toString().orEmpty().trim()
-        val ready = (u.startsWith("https://") || u.startsWith("http://")) && k.startsWith("upik_")
-
-        saveBtn.background = roundedBox(if (ready) cEmerald else cEmeraldMuted, 12f)
-        saveBtnText.setTextColor(if (ready) cEmeraldDarkText else Color.parseColor("#042316"))
-        testBtnText.setTextColor(if (ready) cTextPrimary else cTextMuted)
-
-        val hasAny = Config.isConfigured(this) ||
-            Config.url(this).isNotEmpty() ||
-            Config.key(this).isNotEmpty() ||
-            u.isNotEmpty() ||
-            k.isNotEmpty()
-        disconnectBtn.isEnabled = hasAny
+        val linked = TokenManager.hasLinkedSession(this)
+        val accountMode = TokenManager.isAccountLinked(this)
+        testBtnText.setTextColor(if (linked) cTextPrimary else cTextMuted)
+        disconnectBtn.isEnabled = linked
         disconnectBtn.background = roundedBox(
-            if (hasAny) cRedBg else cBtnDark,
+            if (linked) cRedBg else cBtnDark,
             12f,
-            if (hasAny) cRedBorder else cInputBorder,
+            if (linked) cRedBorder else cInputBorder,
         )
-        disconnectBtnText.setTextColor(if (hasAny) cRedText else cTextMuted)
+        disconnectBtnText.setTextColor(if (linked) cRedText else cTextMuted)
+        disconnectBtnText.text = if (accountMode) "Disconnect / Unlink Account" else "Disconnect"
     }
 
     private fun disconnectDashboard() {
-        val prevUrl = Config.url(this)
-        val prevKey = Config.key(this)
+        val prevUrl = TokenManager.serverUrl(this)
+        val prevAccess = TokenManager.accessToken(this)
+        val prevRefresh = TokenManager.refreshToken(this)
+        val prevKey = TokenManager.deviceKey(this)
+        val deviceId = TokenManager.deviceId(this)
+
         testJob?.cancel()
         testJob = null
         testBtn.isEnabled = true
         WorkManager.getInstance(this).cancelAllWork()
-        Config.disconnect(this)
-        val disconnectGen = DeviceStatusReporter.currentPairGeneration(this)
-        DeviceStatusReporter.reportDisconnectAsync(applicationContext, prevUrl, prevKey, disconnectGen)
-        urlInput.setText("")
-        keyInput.setText("")
-        testResultText.visibility = View.GONE
-        updateButtonStates()
-        refreshStatus()
-        Toast.makeText(this, "Disconnected from dashboard", Toast.LENGTH_SHORT).show()
+        TokenManager.clearSession(this)
+        DeviceStatusReporter.markConfigChanged(this)
+        DeviceStatusReporter.reportUnlinkAsync(
+            ctx = applicationContext,
+            prevUrl = prevUrl,
+            prevAccess = prevAccess,
+            prevRefresh = prevRefresh,
+            prevDeviceKey = prevKey,
+            deviceId = deviceId,
+        )
+        Toast.makeText(this, "Account unlinked from this device", Toast.LENGTH_SHORT).show()
+        redirectToAuth(startAtSignIn = true)
+    }
+
+    private fun redirectToAuth(startAtSignIn: Boolean) {
+        startActivity(
+            Intent(this, AuthActivity::class.java).apply {
+                putExtra(AuthActivity.EXTRA_START_AT_SIGNIN, startAtSignIn)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            },
+        )
+        finish()
     }
 
     private fun refreshStatus() {
@@ -1268,10 +1051,33 @@ class MainActivity : AppCompatActivity() {
             connValue.text = "Paused"
         }
 
+        val email = TokenManager.userEmail(this)
+        val name = TokenManager.userName(this)
+        if (email.isNotBlank()) {
+            linkedEmailText.text = email
+            linkedDeviceText.text = if (name.isNotBlank()) "$name · ${ApiClient.deviceDisplayName()}" else ApiClient.deviceDisplayName()
+            linkedModeBadge.text = "Linked"
+            linkedModeBadge.setTextColor(cEmerald)
+            linkedModeBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+        } else if (configured) {
+            linkedEmailText.text = "Paired via device key"
+            linkedDeviceText.text = ApiClient.deviceDisplayName()
+            linkedModeBadge.text = "Key paired"
+            linkedModeBadge.setTextColor(cEmerald)
+            linkedModeBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+        } else {
+            linkedEmailText.text = "Not linked"
+            linkedDeviceText.text = ApiClient.deviceDisplayName()
+            linkedModeBadge.text = "Unlinked"
+            linkedModeBadge.setTextColor(cRedText)
+            linkedModeBadge.background = roundedBox(cRedBg, 99f, cRedBorder)
+        }
+
         val (lastRel, lastApp) = Config.lastForwardedSummary(this)
         lastFwdValue.text = lastRel
         lastFwdSub.text = lastApp
         todayValue.text = Config.todayForwardCount(this).toString()
+        updateButtonStates()
     }
 
     private fun refreshForwardedList() {
@@ -1413,13 +1219,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchQrScanner() {
-        val options = ScanOptions().apply {
-            setPrompt("Scan the FinDos QR code from your dashboard")
-            setBeepEnabled(false)
-            setOrientationLocked(true)
-            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-        }
-        qrLauncher.launch(options)
+        qrLauncher.launch(Intent(this, QrScannerActivity::class.java))
     }
 
     private fun handlePairingIntent(intent: Intent?) {
@@ -1438,43 +1238,32 @@ class MainActivity : AppCompatActivity() {
         val (url, key) = parsed
         activeTab = 0
         updateTabVisuals()
-        urlInput.setText(url)
-        keyInput.setText(key)
-        Config.save(this, url, key)
-        updateButtonStates()
-        refreshStatus()
-        Toast.makeText(this, "Paired! Verifying connection…", Toast.LENGTH_SHORT).show()
-        runConnectionTest()
-    }
+        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
 
-    private fun saveInputs(showToast: Boolean): Pair<String, String>? {
-        val url = urlInput.text?.toString().orEmpty().trim().trimEnd('/')
-        val key = keyInput.text?.toString().orEmpty().trim()
+        testJob?.cancel()
+        testBtn.isEnabled = false
         testResultText.visibility = View.VISIBLE
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            testResultText.setTextColor(cRedText)
-            testResultText.text = "Enter a valid Server URL starting with https:// (or http:// in debug)."
-            return null
+        testResultText.setTextColor(cTextSecondary)
+        testResultText.text = "Pairing & verifying connection…"
+
+        testJob = uiScope.launch {
+            val (ok, message) = withContext(Dispatchers.IO) {
+                ApiClient.verifyAndSavePairingKey(applicationContext, url, key, syncState)
+            }
+            testBtn.isEnabled = true
+            testResultText.setTextColor(if (ok) cEmerald else cRedText)
+            testResultText.text = message
+            Config.recordSyncStatus(this@MainActivity, ok, message)
+            updateButtonStates()
+            refreshStatus()
         }
-        if (!key.startsWith("upik_")) {
-            testResultText.setTextColor(cRedText)
-            testResultText.text = "Device key must start with upik_"
-            return null
-        }
-        Config.save(this, url, key)
-        refreshStatus()
-        if (showToast) {
-            DeviceStatusReporter.reportCurrentStateAsync(applicationContext, force = true)
-            Toast.makeText(this, "Saved configuration", Toast.LENGTH_SHORT).show()
-            testResultText.setTextColor(cEmerald)
-            testResultText.text = "Saved locally."
-        }
-        return url to key
     }
 
     private fun runConnectionTest() {
-        val pair = saveInputs(showToast = false) ?: return
-        val (base, key) = pair
+        if (!TokenManager.hasLinkedSession(this)) {
+            redirectToAuth(startAtSignIn = true)
+            return
+        }
         val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
 
         testJob?.cancel()
@@ -1484,41 +1273,36 @@ class MainActivity : AppCompatActivity() {
         testResultText.text = "Connecting… (Render free tier can take up to 45s to wake up)"
 
         testJob = uiScope.launch {
-            val (ok, message) = withContext(Dispatchers.IO) { pingServer(base, key, syncState) }
-            if (ok) {
-                DeviceStatusReporter.markPingReported(this@MainActivity, base, key, syncState)
+            val (ok, message) = withContext(Dispatchers.IO) {
+                try {
+                    val resp = ApiClient.authorizedRequest(
+                        ctx = applicationContext,
+                        path = "/api/transactions/ping?state=$syncState",
+                        method = "GET",
+                        extraHeaders = mapOf("X-Findos-Sync-State" to syncState),
+                    )
+                    when {
+                        resp.isSuccessful -> {
+                            DeviceStatusReporter.markPingReported(
+                                this@MainActivity,
+                                TokenManager.serverUrl(this@MainActivity),
+                                TokenManager.bestAuthCredential(this@MainActivity),
+                                syncState,
+                            )
+                            true to "Connected! Account session & sync verified."
+                        }
+                        resp.code == 401 -> false to "Session invalid or revoked (401)."
+                        else -> false to "Server responded with HTTP ${resp.code}."
+                    }
+                } catch (e: Exception) {
+                    false to ApiClient.safeNetworkMessage(TokenManager.serverUrl(this@MainActivity), e)
+                }
             }
             testBtn.isEnabled = true
             testResultText.setTextColor(if (ok) cEmerald else cRedText)
             testResultText.text = message
             Config.recordSyncStatus(this@MainActivity, ok, message)
             refreshStatus()
-        }
-    }
-
-    private fun pingServer(base: String, key: String, syncState: String): Pair<Boolean, String> {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL("$base/api/transactions/ping?state=$syncState").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 45_000
-                readTimeout = 45_000
-                setRequestProperty("Authorization", "Bearer $key")
-                setRequestProperty("X-Findos-Sync-State", syncState)
-            }
-            val code = conn.responseCode
-            when (code) {
-                200 -> true to "Connected! Server reachable and device key verified."
-                401 -> false to "Server reachable, but device key is invalid or revoked (401)."
-                else -> false to "Server responded with HTTP $code."
-            }
-        } catch (e: Exception) {
-            val host = runCatching { URL(base).host }.getOrNull().orEmpty()
-            val rawErr = e.message ?: e.javaClass.simpleName
-            val safeErr = if (host.isNotBlank()) rawErr.replace(host, "server", ignoreCase = true) else rawErr
-            false to "Connection failed: $safeErr"
-        } finally {
-            conn?.disconnect()
         }
     }
 

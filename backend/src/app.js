@@ -28,6 +28,7 @@ app.get('/api/meta', (_req, res) => res.json({
   dev_simulator: config.enableDevSimulator || Boolean(config.superAdminPin),
   requires_pin: Boolean(config.superAdminPin),
   timezone: config.timezone,
+  frontend_url: config.frontendUrl,
 }));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

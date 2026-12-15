@@ -28,8 +28,6 @@ data class ForwardLog(
  */
 object Config {
     private const val PREFS = "findos_forwarder"
-    private const val KEY_URL = "url"
-    private const val KEY_DEVICE_KEY = "key"
     private const val KEY_SYNC_TEXT = "last_sync_text"
     private const val KEY_SEEN_HASHES = "seen_hashes"
     private const val KEY_FORWARD_LOGS = "forward_logs"
@@ -131,42 +129,20 @@ object Config {
     fun looksSensitive(text: String): Boolean = TransactionParser.looksSensitive(text)
 
     fun save(ctx: Context, baseUrl: String, deviceKey: String) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_URL, baseUrl.trim().trimEnd('/'))
-            .putString(KEY_DEVICE_KEY, deviceKey.trim())
-            .apply()
+        TokenManager.savePairingKeySession(ctx, baseUrl, deviceKey)
         DeviceStatusReporter.markConfigChanged(ctx)
     }
 
     fun disconnect(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_URL, "")
-            .remove(KEY_DEVICE_KEY)
-            .remove(KEY_SYNC_TEXT)
-            .apply()
+        TokenManager.clearSession(ctx)
         DeviceStatusReporter.markConfigChanged(ctx)
     }
 
-    fun url(ctx: Context): String {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.contains(KEY_URL)) {
-            return prefs.getString(KEY_URL, "").orEmpty().trim().trimEnd('/')
-        }
-        val buildDefault = BuildConfig.DEFAULT_SERVER_URL.trim().trimEnd('/')
-        return if (buildDefault == "https://your-findos-api.onrender.com") "" else buildDefault
-    }
+    fun url(ctx: Context): String = TokenManager.serverUrl(ctx)
 
-    fun key(ctx: Context): String =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_DEVICE_KEY, "")
-            .orEmpty()
-            .trim()
+    fun key(ctx: Context): String = TokenManager.bestAuthCredential(ctx)
 
-    fun isConfigured(ctx: Context): Boolean {
-        val u = url(ctx)
-        val k = key(ctx)
-        return (u.startsWith("https://") || u.startsWith("http://")) && k.startsWith("upik_")
-    }
+    fun isConfigured(ctx: Context): Boolean = TokenManager.hasLinkedSession(ctx)
 
     fun recordSyncStatus(ctx: Context, ok: Boolean, message: String) {
         val ts = SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault()).format(Date())

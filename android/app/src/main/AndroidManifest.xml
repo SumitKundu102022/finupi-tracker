@@ -35,6 +35,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AuthActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.FinDos.NoSplash"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".QrScannerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.FinDos.Scanner" />
+
         <!-- Enabled by the user under Settings > Notifications > Notification read, reply & control -->
         <service
             android:name=".UpiNotificationListener"

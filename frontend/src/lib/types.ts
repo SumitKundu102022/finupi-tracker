@@ -35,4 +35,5 @@ export interface MetaInfo {
   dev_simulator: boolean;
   requires_pin: boolean;
   timezone: string;
+  frontend_url?: string;
 }

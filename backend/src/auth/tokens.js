@@ -9,6 +9,9 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const signAccess = (user) =>
   jwt.sign({ sub: user.id, email: user.email }, config.jwtAccessSecret, { expiresIn: config.accessTtl });
 
+const signMobileAccess = (user, userDeviceId) =>
+  jwt.sign({ sub: user.id, email: user.email, did: userDeviceId }, config.jwtAccessSecret, { expiresIn: config.accessTtl });
+
 const verifyAccess = (token) => jwt.verify(token, config.jwtAccessSecret);
 
 const signDevToken = (userId) =>
@@ -57,5 +60,21 @@ async function revokeRefresh(token) {
 
 const DEVICE_KEY_PREFIX = 'upik_';
 const generateDeviceKey = () => DEVICE_KEY_PREFIX + crypto.randomBytes(32).toString('base64url');
+const MOBILE_REFRESH_PREFIX = 'mr_';
+const generateMobileRefreshToken = () => MOBILE_REFRESH_PREFIX + crypto.randomBytes(36).toString('base64url');
 
-module.exports = { sha256, signAccess, verifyAccess, signDevToken, verifyDevToken, issueRefresh, rotateRefresh, revokeRefresh, generateDeviceKey, DEVICE_KEY_PREFIX };
+module.exports = {
+  sha256,
+  signAccess,
+  signMobileAccess,
+  verifyAccess,
+  signDevToken,
+  verifyDevToken,
+  issueRefresh,
+  rotateRefresh,
+  revokeRefresh,
+  generateDeviceKey,
+  DEVICE_KEY_PREFIX,
+  generateMobileRefreshToken,
+  MOBILE_REFRESH_PREFIX,
+};

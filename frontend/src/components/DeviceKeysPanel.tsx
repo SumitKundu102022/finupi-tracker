@@ -21,6 +21,10 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
+  const [pairingCode, setPairingCode] = useState<{ code: string; expiresAt: number; email: string } | null>(null);
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ kind: 'revoke' | 'grant' | 'delete'; key: DeviceKey } | null>(null);
@@ -46,11 +50,44 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
   useEffect(() => {
     if (!pairUri) { setQrUrl(null); return; }
     let cancelled = false;
-    QRCode.toDataURL(pairUri, { width: 200, margin: 1 })
+    QRCode.toDataURL(pairUri, { width: 280, margin: 3, errorCorrectionLevel: 'M' })
       .then((url) => { if (!cancelled) setQrUrl(url); })
       .catch(() => { if (!cancelled) setQrUrl(null); });
     return () => { cancelled = true; };
   }, [pairUri]);
+
+  useEffect(() => {
+    if (!pairingCode) { setSecondsLeft(0); return; }
+    const update = () => {
+      const rem = Math.max(0, Math.ceil((pairingCode.expiresAt - Date.now()) / 1000));
+      setSecondsLeft(rem);
+      if (rem === 0) setPairingCode(null);
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [pairingCode]);
+
+  async function generatePairingCode() {
+    setError(null);
+    setCopiedCode(false);
+    setPairingBusy(true);
+    try {
+      const r = await post<{ code: string; expires_at: string; email: string }>('/auth/device-pairing-code');
+      setPairingCode({ code: r.code, expiresAt: new Date(r.expires_at).getTime(), email: r.email });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPairingBusy(false);
+    }
+  }
+
+  async function copyPairingCode() {
+    if (!pairingCode) return;
+    await navigator.clipboard.writeText(pairingCode.code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  }
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -154,9 +191,61 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
         </li>
         <li className="flex items-start gap-2">
           <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#124E3B] bg-[#0E2E24] text-[10px] font-bold text-[#10B981]">3</span>
-          <span>Scan the QR code in FinDos (or tap <strong className="text-[#F8FAFC]">Open in FinDos</strong> if browsing on your phone).</span>
+          <span>Open <strong className="text-[#F8FAFC]">FinDos</strong> on Android and sign in with your FinDos email &amp; password, generate a <strong className="text-[#F8FAFC]">6-char pairing code</strong>, or scan a key QR below.</span>
         </li>
       </ol>
+
+      {/* Quick One-Time Pairing Code Card (Approach A) */}
+      <div className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">Quick 6-char Pairing Code</p>
+            <p className="mt-0.5 text-xs text-[#64748B]">Link Android without typing your password — single-use, expires in 5 minutes.</p>
+          </div>
+          <motion.button
+            type="button"
+            disabled={pairingBusy}
+            onClick={generatePairingCode}
+            {...tactileProps(pairingBusy)}
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl border border-[#124E3B] bg-[#0E2E24] px-3.5 text-xs font-semibold text-[#10B981] transition-colors hover:bg-[#133D2F] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {pairingBusy ? 'Generating…' : pairingCode ? 'Regenerate code' : 'Generate Pairing Code'}
+          </motion.button>
+        </div>
+
+        <AnimatePresence>
+          {pairingCode && secondsLeft > 0 && (
+            <motion.div
+              key="pairing-code-box"
+              variants={fadeInUp}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#124E3B] bg-[#0E2E24]/50 px-3.5 py-2.5"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <code className="font-mono text-lg font-bold tracking-[0.25em] text-[#10B981]">{pairingCode.code}</code>
+                  <span className="rounded-full border border-[#124E3B] bg-[#0F1620] px-2 py-0.5 text-[11px] font-medium text-[#94A3B8] tabular-nums">
+                    {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                  Enter <span className="font-medium text-[#F8FAFC]">{pairingCode.email}</span> and this code in FinDos on Android.
+                </p>
+              </div>
+              <motion.button
+                type="button"
+                onClick={copyPairingCode}
+                {...tactileProps()}
+                className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#243142] bg-[#161E29] px-3 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B]"
+              >
+                {copiedCode ? 'Copied!' : 'Copy code'}
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Create Key Toolbar */}
       <form onSubmit={create} className="rounded-2xl border border-[#1F2A38] bg-[#0F1620] p-3">

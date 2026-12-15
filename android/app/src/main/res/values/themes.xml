@@ -5,4 +5,16 @@
         <item name="android:statusBarColor">#0B1018</item>
         <item name="android:navigationBarColor">#0B1018</item>
     </style>
+
+    <style name="Theme.FinDos.NoSplash" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#0B1018</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#0B1018</item>
+    </style>
+
+    <style name="Theme.FinDos.Scanner" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#0B1018</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

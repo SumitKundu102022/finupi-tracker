@@ -2,13 +2,21 @@
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const pool = require('../db');
 const config = require('../config');
 const { HttpError, asyncHandler } = require('../lib/http');
 const { sha256, signAccess, issueRefresh, rotateRefresh, revokeRefresh } = require('../auth/tokens');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, createAuthMiddleware } = require('../middleware/auth');
 const { sendPasswordResetEmail } = require('../services/mailer');
+const {
+  linkMobileDeviceSession,
+  rotateMobileRefresh,
+  createDevicePairingCode,
+  claimPairingCodeAndLink,
+} = require('../services/mobileDevices');
+const { ensureMobileDeviceSchema } = require('../db/mobileDeviceSchema');
 
 const COOKIE = 'refresh_token';
 const RESET_INVALID_MSG = 'Reset link is invalid or has expired. Please request a new one.';
@@ -39,9 +47,34 @@ function createAuthRouter({
   db = pool,
   sendResetEmail = sendPasswordResetEmail,
   ensureSchema = true,
+  enableRateLimit = true,
 } = {}) {
   const router = express.Router();
   let schemaPromise = null;
+  const authGuard = ensureSchema ? requireAuth : createAuthMiddleware(db, { ensureSchema: false }).requireAuth;
+  const mobileAuthLimiter = enableRateLimit
+    ? rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 25,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many authentication attempts. Please try again later.', code: 'RATE_LIMITED' },
+    })
+    : (_req, _res, next) => next();
+
+  const mobileLoginBody = creds.extend({
+    deviceId: z.string().trim().min(4).max(128),
+    deviceName: z.string().trim().min(1).max(60).default('Android Phone'),
+    notificationsGranted: z.boolean().optional().default(false),
+  });
+
+  const pairDeviceBody = z.object({
+    email: z.string().trim().toLowerCase().email().max(254),
+    pairingCode: z.string().trim().min(6).max(16),
+    deviceId: z.string().trim().min(4).max(128),
+    deviceName: z.string().trim().min(1).max(60).default('Android Phone'),
+    notificationsGranted: z.boolean().optional().default(false),
+  });
 
   function ensureResetColumns() {
     if (!ensureSchema) return Promise.resolve();
@@ -188,7 +221,7 @@ function createAuthRouter({
     path: ['currentPassword'],
   });
 
-  router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
+  router.patch('/me', authGuard, asyncHandler(async (req, res) => {
     const input = updateProfileBody.parse(req.body);
     const { rows } = await db.query(
       'SELECT id, email, name, password_hash FROM users WHERE id=$1',
@@ -218,6 +251,105 @@ function createAuthRouter({
       if (e.code === '23505') throw new HttpError(409, 'An account with this email already exists', 'EMAIL_TAKEN');
       throw e;
     }
+  }));
+
+  router.get('/me', authGuard, asyncHandler(async (req, res) => {
+    const { rows } = await db.query('SELECT id, email, name FROM users WHERE id=$1', [req.user.id]);
+    if (!rows.length) throw new HttpError(404, 'User not found', 'NOT_FOUND');
+    res.json({ user: rows[0], device_session_id: req.deviceSessionId || null });
+  }));
+
+  router.post('/mobile-login', mobileAuthLimiter, asyncHandler(async (req, res) => {
+    const { email, password, deviceId, deviceName, notificationsGranted } = mobileLoginBody.parse(req.body);
+    const { rows } = await db.query('SELECT id, email, name, password_hash FROM users WHERE email=$1', [email]);
+    const user = rows[0];
+    const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !ok) throw new HttpError(401, 'Invalid email or password', 'BAD_CREDENTIALS');
+
+    const session = await linkMobileDeviceSession(db, {
+      user,
+      deviceId,
+      deviceName,
+      notificationsGranted,
+      ensureSchema,
+    });
+    res.json(session);
+  }));
+
+  router.post('/mobile-refresh', mobileAuthLimiter, asyncHandler(async (req, res) => {
+    const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '';
+    if (!refreshToken) throw new HttpError(401, 'Missing refresh token', 'NO_REFRESH');
+    const rotated = await rotateMobileRefresh(db, refreshToken, { ensureSchema });
+    if (!rotated) throw new HttpError(401, 'Refresh token invalid or revoked', 'BAD_REFRESH');
+    res.json(rotated);
+  }));
+
+  router.post('/mobile-logout', authGuard, asyncHandler(async (req, res) => {
+    if (ensureSchema) await ensureMobileDeviceSchema(db);
+    const deviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim() : null;
+    const whereSql = req.deviceSessionId
+      ? 'UPDATE user_devices SET revoked_at = now(), token_hash = NULL WHERE id=$1 AND user_id=$2 RETURNING device_key_id'
+      : deviceId
+      ? 'UPDATE user_devices SET revoked_at = now(), token_hash = NULL WHERE device_id=$1 AND user_id=$2 RETURNING device_key_id'
+      : null;
+    if (whereSql) {
+      const target = req.deviceSessionId || deviceId;
+      const { rows } = await db.query(whereSql, [target, req.user.id]);
+      const linkedKeyId = rows[0]?.device_key_id || req.deviceKeyId;
+      if (linkedKeyId) {
+        await db.query(
+          "UPDATE device_keys SET sync_state = 'disconnected', sync_state_at = now(), revoked_at = COALESCE(revoked_at, now()) WHERE id=$1 AND user_id=$2",
+          [linkedKeyId, req.user.id]
+        );
+      }
+    }
+    res.status(204).end();
+  }));
+
+  router.post('/device-pairing-code', authGuard, asyncHandler(async (req, res) => {
+    const result = await createDevicePairingCode(db, req.user.id, { ensureSchema });
+    res.status(201).json({ ...result, email: req.user.email });
+  }));
+
+  router.post('/pair-device', mobileAuthLimiter, asyncHandler(async (req, res) => {
+    const payload = pairDeviceBody.parse(req.body);
+    const session = await claimPairingCodeAndLink(db, { ...payload, ensureSchema });
+    res.json(session);
+  }));
+
+  router.get('/devices', authGuard, asyncHandler(async (req, res) => {
+    if (ensureSchema) await ensureMobileDeviceSchema(db);
+    const { rows } = await db.query(
+      `SELECT ud.id, ud.device_id, ud.device_name, ud.client_type, ud.device_key_id,
+              ud.last_used_at, ud.created_at, ud.revoked_at,
+              dk.sync_state, dk.sync_state_at, dk.revoked_at AS key_revoked_at
+         FROM user_devices ud
+         LEFT JOIN device_keys dk ON dk.id = ud.device_key_id
+        WHERE ud.user_id=$1
+        ORDER BY ud.created_at DESC`,
+      [req.user.id]
+    );
+    res.json({ devices: rows });
+  }));
+
+  router.delete('/devices/:deviceId', authGuard, asyncHandler(async (req, res) => {
+    if (ensureSchema) await ensureMobileDeviceSchema(db);
+    const target = z.string().trim().min(1).max(128).parse(req.params.deviceId);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target);
+    const { rows } = await db.query(
+      isUuid
+        ? 'UPDATE user_devices SET revoked_at = now(), token_hash = NULL WHERE (id=$1 OR device_id=$2) AND user_id=$3 AND revoked_at IS NULL RETURNING device_key_id'
+        : 'UPDATE user_devices SET revoked_at = now(), token_hash = NULL WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING device_key_id',
+      isUuid ? [target, target, req.user.id] : [target, req.user.id]
+    );
+    if (!rows.length) throw new HttpError(404, 'Device not found or already revoked', 'NOT_FOUND');
+    if (rows[0].device_key_id) {
+      await db.query(
+        'UPDATE device_keys SET revoked_at = COALESCE(revoked_at, now()) WHERE id=$1 AND user_id=$2',
+        [rows[0].device_key_id, req.user.id]
+      );
+    }
+    res.status(204).end();
   }));
 
   return router;
