@@ -259,6 +259,13 @@ function createAuthRouter({
     res.json({ user: rows[0], device_session_id: req.deviceSessionId || null });
   }));
 
+  router.delete('/me', authGuard, asyncHandler(async (req, res) => {
+    const { rowCount } = await db.query('DELETE FROM users WHERE id=$1', [req.user.id]);
+    if (!rowCount) throw new HttpError(404, 'User not found', 'NOT_FOUND');
+    writeCookie(res, '', 0);
+    res.status(204).end();
+  }));
+
   router.post('/mobile-login', mobileAuthLimiter, asyncHandler(async (req, res) => {
     const { email, password, deviceId, deviceName, notificationsGranted } = mobileLoginBody.parse(req.body);
     const { rows } = await db.query('SELECT id, email, name, password_hash FROM users WHERE email=$1', [email]);

@@ -285,7 +285,7 @@ export default function DeviceKeysPanel({ refreshKey, onKeysChanged, showIngestE
               className="mt-3 flex items-center gap-2 rounded-xl border border-[#124E3B] bg-[#0E2E24]/50 px-3.5 py-2.5 text-xs font-medium text-[#10B981]"
             >
               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-              <span>Phone connected! Pairing code cleared automatically.</span>
+              <span>Phone connected! Paired Successfully.</span>
             </motion.div>
           ) : null}
         </AnimatePresence>

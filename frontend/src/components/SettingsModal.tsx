@@ -12,6 +12,9 @@ interface Props {
   onToggleScopeToMonth: (v: boolean) => void;
   selectedMonth: string;
   timezone: string;
+  dismissible?: boolean;
+  deleteError?: string | null;
+  onRequestDeleteAccount: () => void;
   onClose: () => void;
 }
 
@@ -22,11 +25,13 @@ export default function SettingsModal({
   onToggleScopeToMonth,
   selectedMonth,
   timezone,
+  dismissible = true,
+  deleteError,
+  onRequestDeleteAccount,
   onClose,
 }: Props) {
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
-  const apkUrl = (import.meta.env.VITE_ANDROID_APK_URL || '').trim();
 
   async function exportCsv() {
     setExporting(true);
@@ -60,7 +65,7 @@ export default function SettingsModal({
   }
 
   return (
-    <AnimatedModal onClose={onClose}>
+    <AnimatedModal dismissible={dismissible} onClose={onClose}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-[#F8FAFC]">Settings</h2>
@@ -107,13 +112,17 @@ export default function SettingsModal({
           <motion.button type="button" onClick={exportCsv} disabled={exporting} className="btn-ghost text-xs" {...tactileProps(exporting)}>
             {exporting ? 'Exporting…' : 'Export CSV'}
           </motion.button>
-          {apkUrl && (
-            <motion.a href={apkUrl} target="_blank" rel="noreferrer" className="btn-ghost text-xs text-[#10B981]" {...tactileProps()}>
-              Download FinDos APK
-            </motion.a>
-          )}
+          <motion.button
+            type="button"
+            onClick={onRequestDeleteAccount}
+            className="btn-ghost border-[#4C1D24] bg-[#2A161B]/70 text-xs text-[#F87171] hover:border-[#7F1D1D] hover:bg-[#3A1C23]"
+            {...tactileProps()}
+          >
+            Delete Account
+          </motion.button>
           <motion.button type="button" onClick={onClose} className="btn-primary text-xs" {...tactileProps()}>Done</motion.button>
         </div>
+        {deleteError && <p role="alert" className="text-xs text-[#F87171]">{deleteError}</p>}
         {exportMsg && <p className="text-xs text-[#94A3B8]">{exportMsg}</p>}
     </AnimatedModal>
   );

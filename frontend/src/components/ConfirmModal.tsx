@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { tactileProps } from '../lib/motion';
 import AnimatedModal from './AnimatedModal';
 
 interface Props {
   open: boolean;
+  icon?: ReactNode;
   title: string;
   message: string;
   confirmLabel?: string;
@@ -16,6 +18,7 @@ interface Props {
 
 export default function ConfirmModal({
   open,
+  icon,
   title,
   message,
   confirmLabel = 'Confirm',
@@ -40,7 +43,7 @@ export default function ConfirmModal({
           ariaDescribedBy="confirm-modal-desc"
           busy={busy}
           onClose={onCancel}
-          panelClassName="relative w-full max-w-[440px] rounded-3xl border border-[#1F2A38] bg-[#131A24] px-7 pb-7 pt-10 text-center shadow-2xl shadow-black/60"
+          panelClassName={`relative w-full max-w-[440px] rounded-3xl border border-[#1F2A38] bg-[#131A24] px-7 pb-7 ${icon ? 'pt-8' : 'pt-10'} text-center shadow-2xl shadow-black/60`}
         >
           <motion.button
             type="button"
@@ -55,10 +58,12 @@ export default function ConfirmModal({
             </svg>
           </motion.button>
 
+          {icon && <div className="mb-4 flex justify-center">{icon}</div>}
+
           <h3 id="confirm-modal-title" className="text-2xl font-bold tracking-tight text-[#F8FAFC]">
             {title}
           </h3>
-          <p id="confirm-modal-desc" className="mx-auto mt-2.5 max-w-sm text-sm leading-relaxed text-[#94A3B8]">
+          <p id="confirm-modal-desc" className="mx-auto mt-2.5 max-w-sm whitespace-pre-line text-sm leading-relaxed text-[#94A3B8]">
             {message}
           </p>
 

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, patch, post, refreshSession, setAccessToken, setAuthLostHandler } from './api';
+import { api, del, patch, post, refreshSession, setAccessToken, setAuthLostHandler } from './api';
 import type { User } from './types';
 
 export interface UpdateProfilePayload {
@@ -15,6 +15,7 @@ interface AuthCtx {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -25,7 +26,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const clear = useCallback(() => { setAccessToken(null); setUser(null); }, []);
+  const clear = useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+    sessionStorage.removeItem('findos_dev_token');
+  }, []);
 
   useEffect(() => {
     setAuthLostHandler(clear);
@@ -46,6 +51,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signIn: async (email, password) => adopt(await post<Session>('/auth/signin', { email, password })),
     signUp: async (name, email, password) => adopt(await post<Session>('/auth/signup', { name, email, password })),
     updateProfile: async (payload) => adopt(await patch<Session>('/auth/me', payload)),
+    deleteAccount: async () => {
+      await del('/auth/me');
+      clear();
+    },
     signOut: async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { clear(); } },
   }), [user, loading, clear, adopt]);
 

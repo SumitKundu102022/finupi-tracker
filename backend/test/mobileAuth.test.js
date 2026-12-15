@@ -44,6 +44,22 @@ function createMockDb(initialUsers = []) {
       return { rows: found, rowCount: found.length };
     }
 
+    if (q.startsWith('DELETE FROM users WHERE id=$1')) {
+      const idx = users.findIndex((u) => u.id === params[0]);
+      if (idx === -1) return { rows: [], rowCount: 0 };
+      users.splice(idx, 1);
+      for (let i = userDevices.length - 1; i >= 0; i--) {
+        if (userDevices[i].user_id === params[0]) userDevices.splice(i, 1);
+      }
+      for (let i = deviceKeys.length - 1; i >= 0; i--) {
+        if (deviceKeys[i].user_id === params[0]) deviceKeys.splice(i, 1);
+      }
+      for (let i = pairingCodes.length - 1; i >= 0; i--) {
+        if (pairingCodes[i].user_id === params[0]) pairingCodes.splice(i, 1);
+      }
+      return { rows: [], rowCount: 1 };
+    }
+
     if (q.startsWith('SELECT id, device_key_id FROM user_devices WHERE user_id=$1 AND device_id=$2')) {
       const found = userDevices.filter((d) => d.user_id === params[0] && d.device_id === params[1]);
       return { rows: found.map((d) => ({ id: d.id, device_key_id: d.device_key_id })), rowCount: found.length };
@@ -450,5 +466,44 @@ test('single-use 6-character pairing code links device once and rejects replay o
       headers: { Authorization: `Bearer ${paired.accessToken}` },
     });
     assert.equal(revokedAfterLogout.status, 401);
+  });
+});
+
+test('DELETE /api/auth/me permanently deletes account, cascades device sessions, and clears cookie', async () => {
+  const passwordHash = await bcrypt.hash('StrongPass!23', 4);
+  const user = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'delete@example.com', name: 'Delete User', password_hash: passwordHash };
+  const db = createMockDb([user]);
+
+  await withApp(db, async (baseUrl) => {
+    const loginRes = await fetch(`${baseUrl}/api/auth/mobile-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'delete@example.com', password: 'StrongPass!23', deviceId: 'dev-del-1', deviceName: 'Pixel 9' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const session = await loginRes.json();
+    assert.equal(db._users.length, 1);
+    assert.equal(db._userDevices.length, 1);
+    assert.equal(db._deviceKeys.length, 1);
+
+    const delRes = await fetch(`${baseUrl}/api/auth/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+    });
+    assert.equal(delRes.status, 204);
+    assert.equal(db._users.length, 0);
+    assert.equal(db._userDevices.length, 0);
+    assert.equal(db._deviceKeys.length, 0);
+
+    const postCheck = await fetch(`${baseUrl}/api/protected-check`, {
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+    });
+    assert.equal(postCheck.status, 401);
+
+    const postDelRepeat = await fetch(`${baseUrl}/api/auth/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${session.accessToken}` },
+    });
+    assert.equal(postDelRepeat.status, 401);
   });
 });

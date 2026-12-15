@@ -18,6 +18,7 @@ import SettingsModal from '../components/SettingsModal';
 import HelpModal from '../components/HelpModal';
 import FeedbackModal from '../components/FeedbackModal';
 import SuperAdminPinModal from '../components/SuperAdminPinModal';
+import ConfirmModal from '../components/ConfirmModal';
 import { ChartsSkeleton, KpiCardsSkeleton } from '../components/Skeleton';
 
 const POLL_MS = 10_000;
@@ -25,7 +26,7 @@ const DEV_TOKEN_KEY = 'findos_dev_token';
 const DEV_VISIBLE_KEY = 'findos_dev_visible';
 
 export default function DashboardPage() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, deleteAccount } = useAuth();
   const [data, setData] = useState<Dashboard | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [deviceKeys, setDeviceKeys] = useState<DeviceKey[]>([]);
@@ -43,6 +44,9 @@ export default function DashboardPage() {
   const [editingMonth, setEditingMonth] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
@@ -324,7 +328,16 @@ export default function DashboardPage() {
             onToggleScopeToMonth={handleToggleScopeToMonth}
             selectedMonth={activeMonth}
             timezone={meta.timezone}
-            onClose={() => setShowSettings(false)}
+            dismissible={!showDeleteAccount}
+            deleteError={deleteAccountError}
+            onRequestDeleteAccount={() => {
+              setDeleteAccountError(null);
+              setShowDeleteAccount(true);
+            }}
+            onClose={() => {
+              setDeleteAccountError(null);
+              setShowSettings(false);
+            }}
           />
         )}
         {showHelp && <HelpModal key="help-modal" onClose={() => setShowHelp(false)} />}
@@ -337,6 +350,40 @@ export default function DashboardPage() {
           />
         )}
       </AnimatePresence>
+      <ConfirmModal
+        open={showDeleteAccount}
+        tone="danger"
+        icon={
+          <div className="grid h-16 w-16 place-items-center rounded-full bg-[#EF4444]/15">
+            <div className="grid h-11 w-11 place-items-center rounded-full bg-[#EF4444]/20 text-[#EF4444]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 11v5" />
+                <circle cx="12" cy="8" r="0.9" fill="currentColor" stroke="none" />
+              </svg>
+            </div>
+          </div>
+        }
+        title="Delete Account ?"
+        message={'Are you sure you want to delete your account?\nThis action is permanent and can not be undone.'}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        busy={deletingAccount}
+        onConfirm={async () => {
+          setDeletingAccount(true);
+          setDeleteAccountError(null);
+          try {
+            await deleteAccount();
+          } catch (err) {
+            setDeleteAccountError((err as Error).message);
+            setDeletingAccount(false);
+            setShowDeleteAccount(false);
+          }
+        }}
+        onCancel={() => {
+          if (!deletingAccount) setShowDeleteAccount(false);
+        }}
+      />
     </div>
   );
 }
