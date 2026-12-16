@@ -45,44 +45,118 @@ export default function AccountModal({ onClose }: { onClose: () => void }) {
 
   return (
     <AnimatedModal onClose={onClose} busy={busy} onSubmit={submit}>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-[#F8FAFC]">Edit account details</h2>
-            <p className="text-sm text-[#94A3B8]">Update your display name, email address, or password.</p>
-          </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#18212E] hover:text-[#F8FAFC]" aria-label="Close">✕</button>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-[#F8FAFC]">
+            Edit account details
+          </h2>
+          <p className="text-sm text-[#94A3B8]">
+            You can update your display name or password
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#18212E] hover:text-[#F8FAFC]"
+          aria-label="Close"
+        >
+          ✕
+        </button>
+      </div>
 
-        <label className="block text-sm font-medium text-[#CBD5E1]">Name
-          <input className="input mt-1 font-normal" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
+      <label className="block text-sm font-medium text-[#CBD5E1]">
+        Name
+        <input
+          className="input mt-1 font-normal"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          maxLength={80}
+        />
+      </label>
+
+      <label className="block text-sm font-medium text-[#CBD5E1]">
+        Email
+        <input
+          className="input mt-1 font-normal text-[#64748B] cursor-not-allowed"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled
+          maxLength={254}
+        />
+      </label>
+
+      <div className="space-y-3 border-t border-[#1F2A38] pt-3">
+        <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">
+          Change password
+        </p>
+        <label className="block text-sm text-[#CBD5E1]">
+          Current password
+          <input
+            className="input mt-1"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
         </label>
-
-        <label className="block text-sm font-medium text-[#CBD5E1]">Email
-          <input className="input mt-1 font-normal" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
+        <label className="block text-sm text-[#CBD5E1]">
+          New password
+          <input
+            className="input mt-1"
+            type="password"
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoComplete="new-password"
+          />
         </label>
-
-        <div className="space-y-3 border-t border-[#1F2A38] pt-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">Change password (optional)</p>
-          <label className="block text-sm text-[#CBD5E1]">Current password
-            <input className="input mt-1" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+        {newPassword && (
+          <label className="block text-sm text-[#CBD5E1]">
+            Confirm new password
+            <input
+              className="input mt-1"
+              type="password"
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+            />
           </label>
-          <label className="block text-sm text-[#CBD5E1]">New password
-            <input className="input mt-1" type="password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
-          </label>
-          {newPassword && (
-            <label className="block text-sm text-[#CBD5E1]">Confirm new password
-              <input className="input mt-1" type="password" minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
-            </label>
-          )}
-        </div>
+        )}
+      </div>
 
-        {error && <p role="alert" className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]">{error}</p>}
-        {saved && <p className="rounded-lg border border-[#124E3B] bg-[#0E2E24] px-3 py-2 text-sm text-[#10B981]">Account details updated.</p>}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border border-[#4C1D24] bg-[#2A161B] px-3 py-2 text-sm text-[#F87171]"
+        >
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p className="rounded-lg border border-[#124E3B] bg-[#0E2E24] px-3 py-2 text-sm text-[#10B981]">
+          Account details updated.
+        </p>
+      )}
 
-        <div className="flex justify-end gap-2">
-          <motion.button type="button" className="btn-ghost" onClick={onClose} {...tactileProps()}>Close</motion.button>
-          <motion.button className="btn-primary" disabled={busy} {...tactileProps(busy)}>{busy ? 'Saving…' : 'Save changes'}</motion.button>
-        </div>
+      <div className="flex justify-end gap-2">
+        <motion.button
+          type="button"
+          className="btn-ghost"
+          onClick={onClose}
+          {...tactileProps()}
+        >
+          Close
+        </motion.button>
+        <motion.button
+          className="btn-primary"
+          disabled={busy}
+          {...tactileProps(busy)}
+        >
+          {busy ? "Saving…" : "Save changes"}
+        </motion.button>
+      </div>
     </AnimatedModal>
   );
 }
