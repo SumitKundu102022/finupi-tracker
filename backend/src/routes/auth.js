@@ -17,6 +17,7 @@ const {
   claimPairingCodeAndLink,
 } = require('../services/mobileDevices');
 const { ensureMobileDeviceSchema } = require('../db/mobileDeviceSchema');
+const { ensureRefreshTokenSchema } = require('../db/refreshTokenSchema');
 
 const COOKIE = 'refresh_token';
 const RESET_INVALID_MSG = 'Reset link is invalid or has expired. Please request a new one.';
@@ -94,6 +95,7 @@ function createAuthRouter({
 
   async function respondWithSession(res, user, status = 200) {
     const refresh = await issueRefresh(user, db);
+    res.set('Cache-Control', 'no-store');
     writeCookie(res, refresh, config.refreshTtlDays * 86400);
     res.status(status).json({ accessToken: signAccess(user), user: { id: user.id, email: user.email, name: user.name } });
   }
@@ -123,9 +125,10 @@ function createAuthRouter({
   }));
 
   router.post('/refresh', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const token = readCookie(req);
     if (!token) throw new HttpError(401, 'No refresh token', 'NO_REFRESH');
-    const rotated = await rotateRefresh(token);
+    const rotated = await rotateRefresh(token, db, { ensureSchema });
     if (!rotated) {
       writeCookie(res, '', 0);
       throw new HttpError(401, 'Refresh token invalid or expired', 'BAD_REFRESH');
@@ -135,7 +138,8 @@ function createAuthRouter({
   }));
 
   router.post('/logout', asyncHandler(async (req, res) => {
-    await revokeRefresh(readCookie(req));
+    res.set('Cache-Control', 'no-store');
+    await revokeRefresh(readCookie(req), db, { ensureSchema });
     writeCookie(res, '', 0);
     res.status(204).end();
   }));
@@ -174,6 +178,7 @@ function createAuthRouter({
 
   router.post('/reset-password', asyncHandler(async (req, res) => {
     await ensureResetColumns();
+    if (ensureSchema) await ensureRefreshTokenSchema(db);
     const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
       throw new HttpError(400, RESET_INVALID_MSG, 'INVALID_RESET_TOKEN');
@@ -197,7 +202,10 @@ function createAuthRouter({
         await client.query('ROLLBACK');
         throw new HttpError(400, RESET_INVALID_MSG, 'INVALID_RESET_TOKEN');
       }
-      await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id=$1 AND revoked_at IS NULL', [upd.rows[0].id]);
+      await client.query(
+        'UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()), rotated_at = NULL WHERE user_id=$1 AND (revoked_at IS NULL OR rotated_at IS NOT NULL)',
+        [upd.rows[0].id]
+      );
       await client.query('COMMIT');
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch { /* ignore */ }

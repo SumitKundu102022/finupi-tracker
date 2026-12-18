@@ -67,11 +67,15 @@ function createMockDb(initialUsers = []) {
       return { rows: [{ id: u.id }], rowCount: 1 };
     }
 
-    if (q.startsWith('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id=$1')) {
+    if (
+      q.startsWith('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id=$1') ||
+      q.startsWith('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()), rotated_at = NULL WHERE user_id=$1')
+    ) {
       let count = 0;
       for (const rt of refreshTokens) {
-        if (rt.user_id === params[0] && rt.revoked_at === null) {
-          rt.revoked_at = new Date();
+        if (rt.user_id === params[0] && (rt.revoked_at === null || rt.rotated_at != null)) {
+          if (rt.revoked_at === null) rt.revoked_at = new Date();
+          rt.rotated_at = null;
           count += 1;
         }
       }

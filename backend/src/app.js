@@ -16,7 +16,8 @@ app.use(express.json({ limit: '32kb' }));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false }), require('./routes/auth'));
+app.use('/api/auth/refresh', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, skip: (req) => req.path === '/refresh' }), require('./routes/auth'));
 app.use('/api/transactions', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }), require('./routes/transactions'));
 app.use('/api/config', requireAuth, require('./routes/config'));
 app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));

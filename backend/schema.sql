@@ -21,9 +21,12 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash  TEXT NOT NULL UNIQUE,
   expires_at  TIMESTAMPTZ NOT NULL,
+  rotated_at  TIMESTAMPTZ,
   revoked_at  TIMESTAMPTZ,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS rotated_at TIMESTAMPTZ;
 
 -- One row per user per calendar month. Running totals live here so the
 -- dashboard is a single-row read and every ingest updates them atomically.

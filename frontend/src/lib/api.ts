@@ -23,18 +23,50 @@ async function request(path: string, init: RequestInit = {}) {
   return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
 }
 
-/** Single-flight refresh using the httpOnly refresh cookie. */
+async function fetchRefreshToken(): Promise<User | null> {
+  const maxAttempts = 2;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (res.status === 401 || res.status === 403) return null;
+      if (res.ok) {
+        const data = await res.json();
+        accessToken = data.accessToken;
+        return data.user as User;
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt + 1 < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      return null;
+    } catch {
+      if (attempt + 1 < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Single-flight refresh using the httpOnly refresh cookie (serialized across tabs when supported). */
 export function refreshSession(): Promise<User | null> {
   if (!refreshing) {
     refreshing = (async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
-        if (!res.ok) return null;
-        const data = await res.json();
-        accessToken = data.accessToken;
-        return data.user as User;
-      } catch { return null; }
-      finally { setTimeout(() => { refreshing = null; }, 0); }
+        const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+        if (locks?.request) {
+          return await locks.request('findos_auth_refresh', fetchRefreshToken);
+        }
+        return await fetchRefreshToken();
+      } finally {
+        setTimeout(() => { refreshing = null; }, 0);
+      }
     })();
   }
   return refreshing;
