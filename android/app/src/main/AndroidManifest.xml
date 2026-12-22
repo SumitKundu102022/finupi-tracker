@@ -58,5 +58,19 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Opt-in backup: reads completed green-tick receipts inside UPI apps if notification & bank SMS are missed -->
+        <service
+            android:name=".PaymentConfirmationAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/payment_accessibility_config" />
+        </service>
     </application>
 </manifest>

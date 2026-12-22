@@ -56,14 +56,20 @@ CREATE TABLE IF NOT EXISTS transactions (
   txn_time         TIME NOT NULL,
   txn_at           TIMESTAMPTZ NOT NULL,
   source_app       TEXT NOT NULL,
+  external_ref     TEXT,
+  capture_source   TEXT NOT NULL DEFAULT 'notification',
   raw_title        TEXT,
   raw_body         TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS external_ref TEXT;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS capture_source TEXT NOT NULL DEFAULT 'notification';
+
 CREATE INDEX IF NOT EXISTS idx_txn_user_date  ON transactions (user_id, txn_at DESC);
 CREATE INDEX IF NOT EXISTS idx_txn_user_dedup ON transactions (user_id, transaction_type, amount, txn_at);
 CREATE INDEX IF NOT EXISTS idx_txn_user_month ON transactions (user_id, month_year);
+CREATE INDEX IF NOT EXISTS idx_txn_user_external_ref ON transactions (user_id, external_ref) WHERE external_ref IS NOT NULL;
 
 -- Revocable device webhook keys. Only a SHA-256 hash is stored; the raw key
 -- is shown once at creation time.

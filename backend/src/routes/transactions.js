@@ -26,6 +26,8 @@ const ingestSchema = z.object({
   title: z.string().max(1000).default(''),
   body: z.string().max(4000).default(''),
   received_at: z.union([z.string(), z.number()]).optional(),
+  external_ref: z.string().trim().max(64).optional().nullable(),
+  capture_source: z.enum(['notification', 'screen', 'sms_inbox', 'share_receipt', 'csv_import']).default('notification'),
 });
 
 // Notification-only ingestion: device key (phone) or, in dev, the simulator's JWT.
@@ -34,7 +36,7 @@ router.post('/ingest-notification', ingestAuth, asyncHandler(async (req, res) =>
   if (req.deviceKeyId) {
     await updateDeviceSyncState(db, req.deviceKeyId, 'active', { touchLastUsed: true, ensureSchema });
   }
-  const result = await ingestNotification(req.user.id, payload, config.timezone);
+  const result = await ingestNotification(req.user.id, payload, config.timezone, { db, ensureSchema });
   res.status(result.status === 'created' ? 201 : 200).json(result);
 }));
 

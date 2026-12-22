@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
@@ -88,6 +89,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var permBadge: TextView
     private lateinit var grantBtn: LinearLayout
     private lateinit var grantBtnText: TextView
+    private lateinit var screenIconBox: FrameLayout
+    private lateinit var screenIconImg: ImageView
+    private lateinit var screenBadge: TextView
+    private lateinit var screenEnableBtn: LinearLayout
+    private lateinit var screenEnableBtnText: TextView
+    private lateinit var restrictedHintText: TextView
     private lateinit var batIconBox: FrameLayout
     private lateinit var batIconImg: ImageView
     private lateinit var batteryConfigureBtn: TextView
@@ -453,6 +460,93 @@ class MainActivity : AppCompatActivity() {
         }
         notifBlock.addView(grantBtn)
         permCard.addView(notifBlock)
+        permCard.addView(hairlineDivider())
+
+        val screenBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val screenTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        screenIconBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+        }
+        screenIconImg = ImageView(this).apply {
+            setImageResource(R.drawable.ic_shield_check)
+            val p = dp(9)
+            setPadding(p, p, p, p)
+        }
+        screenIconBox.addView(screenIconImg)
+
+        val screenLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
+        }
+        screenLabels.addView(
+            TextView(this).apply {
+                text = "Payment screen backup"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(cTextPrimary)
+            },
+        )
+        screenLabels.addView(
+            TextView(this).apply {
+                text = "Reads green-tick receipts in GPay, PhonePe, Paytm & Super.money if alerts are missed"
+                textSize = 12f
+                setTextColor(cTextMuted)
+            },
+        )
+        screenBadge = TextView(this).apply {
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        screenTop.addView(screenIconBox)
+        screenTop.addView(screenLabels)
+        screenTop.addView(screenBadge)
+        screenBlock.addView(screenTop)
+
+        screenEnableBtnText = TextView(this).apply {
+            text = "Enable screen backup"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cTextPrimary)
+        }
+        screenEnableBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBox(cBtnDark, 12f, cBorder)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                topMargin = dp(12)
+            }
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_shield_check)
+                    setColorFilter(cEmerald)
+                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) }
+                },
+            )
+            addView(screenEnableBtnText)
+            setOnClickListener { openAccessibilitySettings() }
+        }
+        screenBlock.addView(screenEnableBtn)
+
+        restrictedHintText = TextView(this).apply {
+            text = "Android 13+ toggle grayed out? Tap here -> App info -> ⋮ -> Allow restricted settings"
+            textSize = 11f
+            setTextColor(cAmber)
+            setPadding(0, dp(8), 0, 0)
+            setOnClickListener { openAppDetailsSettings() }
+        }
+        screenBlock.addView(restrictedHintText)
+
+        permCard.addView(screenBlock)
         permCard.addView(hairlineDivider())
 
         val batteryRow = LinearLayout(this).apply {
@@ -1002,12 +1096,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        val granted = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        val granted = DeviceStatusReporter.isNotificationGranted(this)
+        val screenGranted = DeviceStatusReporter.isAccessibilityGranted(this)
         val batIgnored = runCatching {
             getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
         }.getOrDefault(false)
         val configured = Config.isConfigured(this)
-        val active = granted && configured
+        val active = (granted || screenGranted) && configured
+
+        if (screenGranted) {
+            screenIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
+            screenIconImg.setColorFilter(cEmerald)
+            screenBadge.text = "Enabled"
+            screenBadge.setTextColor(cEmerald)
+            screenBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            screenEnableBtnText.text = "Manage screen backup"
+            restrictedHintText.visibility = View.GONE
+        } else {
+            screenIconBox.background = roundedBox(cAmberBg, 10f)
+            screenIconImg.setColorFilter(cAmber)
+            screenBadge.text = "Optional"
+            screenBadge.setTextColor(cAmber)
+            screenBadge.background = roundedBox(cAmberBg, 99f, Color.parseColor("#523C14"))
+            screenEnableBtnText.text = "Enable screen backup"
+            restrictedHintText.visibility =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) View.VISIBLE else View.GONE
+        }
 
         if (batIgnored) {
             batIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
@@ -1238,7 +1352,7 @@ class MainActivity : AppCompatActivity() {
         val (url, key) = parsed
         activeTab = 0
         updateTabVisuals()
-        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
+        val syncState = if (DeviceStatusReporter.isCaptureReady(this)) "active" else "paused"
 
         testJob?.cancel()
         testBtn.isEnabled = false
@@ -1264,7 +1378,7 @@ class MainActivity : AppCompatActivity() {
             redirectToAuth(startAtSignIn = true)
             return
         }
-        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
+        val syncState = if (DeviceStatusReporter.isCaptureReady(this)) "active" else "paused"
 
         testJob?.cancel()
         testBtn.isEnabled = false
@@ -1304,6 +1418,19 @@ class MainActivity : AppCompatActivity() {
             Config.recordSyncStatus(this@MainActivity, ok, message)
             refreshStatus()
         }
+    }
+
+    private fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        runCatching { startActivity(intent) }.onFailure { openAppDetailsSettings() }
+    }
+
+    private fun openAppDetailsSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        )
+        startActivity(intent)
     }
 
     private fun openBatterySettings() {

@@ -1,6 +1,8 @@
 package com.findos.forwarder
 
+import android.content.ComponentName
 import android.content.Context
+import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -54,10 +56,28 @@ object DeviceStatusReporter {
         NotificationManagerCompat.getEnabledListenerPackages(ctx.applicationContext)
             .contains(ctx.applicationContext.packageName)
 
+    fun isAccessibilityGranted(ctx: Context): Boolean {
+        val appCtx = ctx.applicationContext
+        val enabled = Settings.Secure.getString(
+            appCtx.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val expectedFlat = ComponentName(appCtx, PaymentConfirmationAccessibilityService::class.java).flattenToString()
+        val expectedShort = ComponentName(appCtx, PaymentConfirmationAccessibilityService::class.java).flattenToShortString()
+        return enabled.split(':').any { entry ->
+            val trimmed = entry.trim()
+            trimmed.equals(expectedFlat, ignoreCase = true) ||
+                trimmed.equals(expectedShort, ignoreCase = true)
+        }
+    }
+
+    fun isCaptureReady(ctx: Context): Boolean =
+        isNotificationGranted(ctx) || isAccessibilityGranted(ctx)
+
     fun desiredState(ctx: Context): String? {
         val appCtx = ctx.applicationContext
         if (!TokenManager.hasLinkedSession(appCtx)) return null
-        return if (isNotificationGranted(appCtx)) "active" else "paused"
+        return if (isCaptureReady(appCtx)) "active" else "paused"
     }
 
     @Synchronized

@@ -254,11 +254,18 @@ function extractSmsDate(text) {
   return null;
 }
 
+function normalizeExternalRef(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (cleaned.length < 6 || cleaned.length > 64 || !/\d/.test(cleaned)) return null;
+  return cleaned;
+}
+
 function extractRefNo(text) {
   const upiSlash = /\bUPI\/(?:DR|CR|P2A|P2M)\/(\d{4,24})\//i.exec(text);
   if (upiSlash) return upiSlash[1];
 
-  const m = /\b(?:upi\s*)?(?:ref(?:erence)?\s*no\.?|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{3,30})\b/i.exec(text);
+  const m = /\b(?:upi\s*)?(?:transaction\s*(?:id|no\.?)|txn\s*(?:id|no\.?)|ref(?:erence)?\s*(?:no\.?|id)|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{6,32})\b/i.exec(text);
   if (m && /\d/.test(m[1])) return m[1];
   return null;
 }
@@ -329,6 +336,7 @@ function parseNotification(payload, tz = 'Asia/Kolkata') {
     (isUpiLite ? 'UPI LITE Top-up' : 'UPI transaction');
   const category = categorize(description, transaction_type, text);
   const ref_no = extractRefNo(text);
+  const external_ref = normalizeExternalRef(payload?.external_ref) || normalizeExternalRef(ref_no);
 
   let at = parseReceivedAt(payload?.received_at);
   let parts = tzParts(at, tz);
@@ -353,7 +361,8 @@ function parseNotification(payload, tz = 'Asia/Kolkata') {
     txn_at: at.toISOString(),
     source_app: sourceLabel(payload?.app_package),
     ...(ref_no ? { ref_no } : {}),
+    ...(external_ref ? { external_ref } : {}),
   };
 }
 
-module.exports = { parseNotification, categorize, sourceLabel, sanitizeText, STANDARD_CATEGORIES };
+module.exports = { parseNotification, categorize, sourceLabel, sanitizeText, normalizeExternalRef, STANDARD_CATEGORIES };

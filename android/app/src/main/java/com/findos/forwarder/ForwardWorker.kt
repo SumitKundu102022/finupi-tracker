@@ -19,6 +19,8 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val rawTitle = inputData.getString("title").orEmpty()
         val rawBody = inputData.getString("body").orEmpty()
         val receivedAt = inputData.getLong("received_at", System.currentTimeMillis())
+        val captureSource = inputData.getString("capture_source")?.takeIf { it.isNotBlank() } ?: "notification"
+        val externalRef = inputData.getString("external_ref")?.trim().orEmpty()
 
         if (TransactionParser.looksSensitive("$rawTitle $rawBody")) {
             Config.appendFilteredOtpLog(applicationContext, pkg)
@@ -44,6 +46,10 @@ class ForwardWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             .put("title", sanitized.title)
             .put("body", sanitized.body)
             .put("received_at", receivedAt)
+            .put("capture_source", captureSource)
+        if (externalRef.isNotBlank()) {
+            json.put("external_ref", externalRef)
+        }
 
         try {
             val resp = ApiClient.authorizedRequest(

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FinDos</string>
+    <string name="accessibility_service_label">FinDos Payment Screen Backup</string>
+    <string name="accessibility_service_description">Only checks completed green-tick payment receipts in Google Pay, PhonePe, Paytm, and Super.money when notifications or bank SMS are missed. Never reads UPI PINs, OTPs, passwords, or other apps.</string>
 </resources>

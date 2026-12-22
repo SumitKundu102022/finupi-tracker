@@ -1,45 +1,68 @@
 'use strict';
 const pool = require('../db');
-const { parseNotification, sanitizeText } = require('./parser');
+const { ensureTransactionRefSchema } = require('../db/transactionRefSchema');
+const { parseNotification, sanitizeText, normalizeExternalRef } = require('./parser');
 const { findDuplicate } = require('./dedup');
 const { weeklyStats } = require('./stats');
 
+const VALID_CAPTURE_SOURCES = new Set(['notification', 'screen', 'sms_inbox', 'share_receipt', 'csv_import']);
+
 /**
  * Parse -> dedupe -> insert -> update running totals, all in ONE database transaction.
- * A per-user advisory lock serialises concurrent notifications so the dedup check and the
- * balance update cannot race.
- *
- * If the month has no monthly_config yet the transaction is still stored; the totals are
- * rebuilt from transactions when the user saves that month's configuration.
+ * A per-user advisory lock serialises concurrent arrivals so dedup and monthly totals
+ * cannot race across notification, screen confirmation, or SMS channels.
  */
-async function ingestNotification(userId, payload, tz) {
+async function ingestNotification(userId, payload, tz, { db = pool, ensureSchema = true } = {}) {
   const parsed = parseNotification(payload, tz);
   if (!parsed.ok) return { status: 'ignored', reason: parsed.reason };
 
+  if (ensureSchema) await ensureTransactionRefSchema(db);
+
+  const externalRef = normalizeExternalRef(payload?.external_ref) || normalizeExternalRef(parsed.external_ref || parsed.ref_no);
+  const captureSource = VALID_CAPTURE_SOURCES.has(payload?.capture_source) ? payload.capture_source : 'notification';
   const raw = {
     title: sanitizeText(payload.title ?? ''),
     body: sanitizeText(payload.body ?? ''),
   };
-  const client = await pool.connect();
+
+  const client = await db.connect();
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [userId]);
 
-    const dup = await findDuplicate(client, userId, parsed, raw);
+    const dup = await findDuplicate(client, userId, parsed, raw, { externalRef, captureSource });
     if (dup) {
-      await client.query('ROLLBACK');
-      return { status: 'duplicate', duplicate_of: dup.id };
+      let refEnriched = false;
+      if (externalRef && !dup.external_ref) {
+        await client.query(
+          'UPDATE transactions SET external_ref = $1 WHERE id = $2 AND external_ref IS NULL',
+          [externalRef, dup.id]
+        );
+        refEnriched = true;
+        await client.query('COMMIT');
+      } else {
+        await client.query('ROLLBACK');
+      }
+      return {
+        status: 'duplicate',
+        duplicate_of: dup.id,
+        ...(refEnriched ? { ref_enriched: true } : {}),
+      };
     }
 
     const ins = await client.query(
       `INSERT INTO transactions
          (user_id, month_year, amount, transaction_type, description, category,
-          txn_date, txn_time, txn_at, source_app, raw_title, raw_body)
-       VALUES ($1,$2,$3::numeric,$4,$5,$6,$7::date,$8::time,$9::timestamptz,$10,$11,$12)
+          txn_date, txn_time, txn_at, source_app, raw_title, raw_body, external_ref, capture_source)
+       VALUES ($1,$2,$3::numeric,$4,$5,$6,$7::date,$8::time,$9::timestamptz,$10,$11,$12,$13,$14)
        RETURNING id, amount::text, transaction_type, description, category,
-                 to_char(txn_date,'YYYY-MM-DD') AS date, to_char(txn_time,'HH24:MI:SS') AS time, source_app`,
-      [userId, parsed.month_year, parsed.amount, parsed.transaction_type, parsed.description,
-       parsed.category, parsed.date, parsed.time, parsed.txn_at, parsed.source_app, raw.title, raw.body]
+                 to_char(txn_date,'YYYY-MM-DD') AS date, to_char(txn_time,'HH24:MI:SS') AS time,
+                 source_app, external_ref, capture_source`,
+      [
+        userId, parsed.month_year, parsed.amount, parsed.transaction_type, parsed.description,
+        parsed.category, parsed.date, parsed.time, parsed.txn_at, parsed.source_app,
+        raw.title, raw.body, externalRef, captureSource,
+      ]
     );
 
     const upd = await client.query(

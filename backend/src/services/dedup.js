@@ -2,23 +2,61 @@
 const WINDOW = '2 minutes';
 
 /**
- * Same user + type + amount within ±2 minutes is a duplicate when it comes from a
- * DIFFERENT source app (UPI app vs bank SMS), or from the same app with identical
- * notification text (the OS re-posting / forwarder retry). Two genuine same-amount
- * payments in one app with different text are kept.
+ * Deduplicates incoming transactions across notifications, payment confirmation screens,
+ * and SMS fallback:
+ * 1) Exact match on (user_id, external_ref) regardless of source or arrival delay.
+ * 2) Within ±2 minutes for same user + type + amount, deduplicates across different
+ *    source apps (e.g. GPay vs Bank SMS), different capture channels within the same app
+ *    (e.g. screen confirmation vs push notification), or identical raw text retries —
+ *    while keeping two payments that explicitly carry DIFFERENT external_ref values.
  */
-async function findDuplicate(db, userId, parsed, raw) {
+async function findDuplicate(
+  db,
+  userId,
+  parsed,
+  raw,
+  { externalRef = null, captureSource = 'notification' } = {}
+) {
+  if (externalRef) {
+    const byRef = await db.query(
+      `SELECT id, source_app, capture_source, external_ref
+         FROM transactions
+        WHERE user_id = $1 AND external_ref = $2
+        ORDER BY txn_at ASC
+        LIMIT 1`,
+      [userId, externalRef]
+    );
+    if (byRef.rows[0]) {
+      return { ...byRef.rows[0], matched_by: 'external_ref' };
+    }
+  }
+
   const { rows } = await db.query(
-    `SELECT id, source_app FROM transactions
+    `SELECT id, source_app, capture_source, external_ref,
+            COALESCE(raw_title,'') AS raw_title, COALESCE(raw_body,'') AS raw_body
+       FROM transactions
       WHERE user_id = $1
         AND transaction_type = $2
         AND amount = $3::numeric
         AND txn_at BETWEEN $4::timestamptz - $5::interval AND $4::timestamptz + $5::interval
-        AND (source_app <> $6 OR (COALESCE(raw_title,'') = $7 AND COALESCE(raw_body,'') = $8))
-      ORDER BY txn_at LIMIT 1`,
-    [userId, parsed.transaction_type, parsed.amount, parsed.txn_at, WINDOW, parsed.source_app, raw.title, raw.body]
+      ORDER BY txn_at ASC`,
+    [userId, parsed.transaction_type, parsed.amount, parsed.txn_at, WINDOW]
   );
-  return rows[0] || null;
+
+  for (const row of rows) {
+    if (row.external_ref && externalRef && row.external_ref !== externalRef) {
+      continue;
+    }
+    const rowCapture = row.capture_source || 'notification';
+    const crossApp = row.source_app !== parsed.source_app;
+    const crossChannel = rowCapture !== captureSource;
+    const sameText = row.raw_title === raw.title && row.raw_body === raw.body;
+    if (crossApp || crossChannel || sameText) {
+      return { ...row, matched_by: 'window' };
+    }
+  }
+
+  return null;
 }
 
 module.exports = { findDuplicate };

@@ -89,8 +89,21 @@ object Config {
         "com.truecaller",                          // Truecaller SMS
     )
 
+    private val SCREEN_CONFIRMATION_PACKAGES = setOf(
+        "com.google.android.apps.nbu.paisa.user", // Google Pay
+        "com.phonepe.app",                         // PhonePe
+        "net.one97.paytm",                         // Paytm
+        "money.super.payments",                    // Super.money
+        "in.org.npci.upiapp",                      // BHIM
+        "com.dreamplug.androidapp",                // CRED
+        "in.amazon.mShop.android.shopping",        // Amazon Pay
+    )
+
     fun isAllowed(pkg: String): Boolean =
         pkg in ALLOWED_PACKAGES || pkg.contains("superpay", ignoreCase = true)
+
+    fun isScreenConfirmationPackage(pkg: String): Boolean =
+        pkg in SCREEN_CONFIRMATION_PACKAGES || pkg.contains("superpay", ignoreCase = true)
 
     fun isSmsPackage(pkg: String): Boolean {
         val p = pkg.lowercase(Locale.ROOT)
