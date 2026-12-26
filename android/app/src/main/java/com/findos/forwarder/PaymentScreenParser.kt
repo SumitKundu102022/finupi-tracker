@@ -93,11 +93,12 @@ object PaymentScreenParser {
      * Returns null unless the nodes cleanly represent a single completed today-dated payment.
      */
     fun parseScreen(
-        appPackage: String,
+        @Suppress("UNUSED_PARAMETER") appPackage: String,
         rawNodes: List<String>,
         hasScrollableList: Boolean = false,
         capturedAtMs: Long = System.currentTimeMillis(),
         tzId: String = "Asia/Kolkata",
+        allowPastDate: Boolean = false,
     ): ParsedTransaction? {
         val normalizedNodes = normalizeNodes(rawNodes)
         if (normalizedNodes.isEmpty()) return null
@@ -106,8 +107,10 @@ object PaymentScreenParser {
         if (TransactionParser.looksSensitive(joinedAll)) return null
         if (BLOCKED_SCREEN_RE.containsMatchIn(joinedAll)) return null
         if (HISTORY_SCREEN_RE.containsMatchIn(joinedAll)) return null
-        if (STALE_RELATIVE_DATE_RE.containsMatchIn(joinedAll)) return null
-        if (containsStaleDate(joinedAll, capturedAtMs, tzId)) return null
+        if (!allowPastDate) {
+            if (STALE_RELATIVE_DATE_RE.containsMatchIn(joinedAll)) return null
+            if (containsStaleDate(joinedAll, capturedAtMs, tzId)) return null
+        }
 
         // Drop cashback/reward promo noise banners before validating transaction amounts.
         val nonPromoNodes = normalizedNodes.filterNot { node -> PROMO_NOISE_RE.containsMatchIn(node) }

@@ -285,3 +285,15 @@ test('strictly blocks OTPs, PINs, CVVs, passwords, failed top-ups, and non-trans
     assert.equal(r.ok, false, `${label} must be blocked: ${body}`);
   }
 });
+
+test('extracts comma-formatted dates and UPI reference numbers cleanly', () => {
+  const r = p(
+    'com.google.android.apps.nbu.paisa.user',
+    'UPI Debit',
+    'Rs.399.00 paid to OpenAI LLC on 06 Nov, 2026 UPI reference number: 645245457092',
+    '2026-12-26T06:00:00Z'
+  );
+  assert.equal(r.ok, true);
+  assert.equal(r.date, '2026-11-06');
+  assert.equal(r.external_ref, '645245457092');
+});

@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -48,6 +54,29 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.FinDos.Scanner" />
 
+        <activity
+            android:name=".ShareReceiptActivity"
+            android:exported="true"
+            android:label="Log to FinDos"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.FinDos.NoSplash">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
         <!-- Enabled by the user under Settings > Notifications > Notification read, reply & control -->
         <service
             android:name=".UpiNotificationListener"
@@ -59,18 +88,14 @@
             </intent-filter>
         </service>
 
-        <!-- Opt-in backup: reads completed green-tick receipts inside UPI apps if notification & bank SMS are missed -->
-        <service
-            android:name=".PaymentConfirmationAccessibilityService"
+        <!-- Opt-in backup receiver for incoming bank SMS if status-bar notifications are muted/suppressed -->
+        <receiver
+            android:name=".BankSmsReceiver"
             android:exported="true"
-            android:label="@string/accessibility_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="android.permission.BROADCAST_SMS">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/payment_accessibility_config" />
-        </service>
+        </receiver>
     </application>
 </manifest>

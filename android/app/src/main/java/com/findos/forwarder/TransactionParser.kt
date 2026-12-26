@@ -139,10 +139,20 @@ object TransactionParser {
         Regex("""\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b""").find(text)?.let {
             return it.value
         }
-        Regex("""\b(\d{1,2})[-\s/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s/]?(\d{2,4})\b""", RegexOption.IGNORE_CASE)
+        Regex("""\b(\d{1,2})[-\s/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,\s/-]*(\d{2,4})\b""", RegexOption.IGNORE_CASE)
             .find(text)?.let { m ->
                 val day = m.groupValues[1].toIntOrNull() ?: return@let
                 val mon = MONTH_MAP[m.groupValues[2].lowercase(Locale.ROOT).take(3)] ?: return@let
+                val rawYear = m.groupValues[3].toIntOrNull() ?: return@let
+                val year = if (rawYear < 100) 2000 + rawYear else rawYear
+                if (isValidDate(year, mon, day)) {
+                    return String.format(Locale.US, "%04d-%02d-%02d", year, mon, day)
+                }
+            }
+        Regex("""\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})[,\s/-]+(\d{2,4})\b""", RegexOption.IGNORE_CASE)
+            .find(text)?.let { m ->
+                val mon = MONTH_MAP[m.groupValues[1].lowercase(Locale.ROOT).take(3)] ?: return@let
+                val day = m.groupValues[2].toIntOrNull() ?: return@let
                 val rawYear = m.groupValues[3].toIntOrNull() ?: return@let
                 val year = if (rawYear < 100) 2000 + rawYear else rawYear
                 if (isValidDate(year, mon, day)) {
@@ -166,7 +176,7 @@ object TransactionParser {
             return it.groupValues[1]
         }
         Regex(
-            """\b(?:upi\s*)?(?:ref(?:erence)?\s*no\.?|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{3,30})\b""",
+            """\b(?:upi\s*)?(?:transaction\s*(?:id|no\.?|number)|txn\s*(?:id|no\.?|number)|ref(?:erence)?\s*(?:no\.?|number|id)|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{3,32})\b""",
             RegexOption.IGNORE_CASE,
         ).find(text)?.let { m ->
             val candidate = m.groupValues[1]

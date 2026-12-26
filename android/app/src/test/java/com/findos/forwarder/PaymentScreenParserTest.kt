@@ -174,6 +174,20 @@ class PaymentScreenParserTest {
     }
 
     @Test
+    fun allowsPastDateWhenExplicitlySharedAsReceipt() {
+        val parsed = PaymentScreenParser.parseScreen(
+            appPackage = "com.google.android.apps.nbu.paisa.user",
+            rawNodes = listOf("Paid ₹250.00", "Paid to", "Swiggy", "Completed", "12 Dec 2026", "UPI transaction ID", "634522033402"),
+            capturedAtMs = capturedAtMs,
+            allowPastDate = true,
+        )
+        assertNotNull(parsed)
+        assertEquals("250.00", parsed!!.amount)
+        assertEquals("2026-12-12", parsed.date)
+        assertEquals("634522033402", parsed.refNo)
+    }
+
+    @Test
     fun sanitizedPayloadFromScreenRoundTripsCleanlyThroughTransactionParser() {
         val parsed = PaymentScreenParser.parseScreen(
             appPackage = "money.super.payments",

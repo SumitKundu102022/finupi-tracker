@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
@@ -89,12 +88,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var permBadge: TextView
     private lateinit var grantBtn: LinearLayout
     private lateinit var grantBtnText: TextView
-    private lateinit var screenIconBox: FrameLayout
-    private lateinit var screenIconImg: ImageView
-    private lateinit var screenBadge: TextView
-    private lateinit var screenEnableBtn: LinearLayout
-    private lateinit var screenEnableBtnText: TextView
-    private lateinit var restrictedHintText: TextView
+    private lateinit var smsIconBox: FrameLayout
+    private lateinit var smsIconImg: ImageView
+    private lateinit var smsBadge: TextView
+    private lateinit var smsActionBtn: LinearLayout
+    private lateinit var smsActionBtnText: TextView
     private lateinit var batIconBox: FrameLayout
     private lateinit var batIconImg: ImageView
     private lateinit var batteryConfigureBtn: TextView
@@ -126,6 +124,29 @@ class MainActivity : AppCompatActivity() {
             launchQrScanner()
         } else {
             Toast.makeText(this, "Camera permission is needed to scan QR codes", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val smsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        refreshStatus()
+        if (grants[Manifest.permission.READ_SMS] == true) {
+            triggerSmsInboxSync(showToast = true)
+        } else {
+            Toast.makeText(this, "SMS backup stays optional. You can still tap Share Receipt below.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val receiptPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            startActivity(
+                Intent(this, ShareReceiptActivity::class.java).apply {
+                    putExtra(ShareReceiptActivity.EXTRA_RECEIPT_URI, uri)
+                },
+            )
         }
     }
 
@@ -182,6 +203,9 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
         DeviceStatusReporter.reportCurrentStateAsync(applicationContext)
         refreshForwardedList()
+        if (SmsInboxSync.hasReadSmsPermission(this) && Config.isConfigured(this)) {
+            triggerSmsInboxSync(showToast = false)
+        }
     }
 
     override fun onPause() {
@@ -462,63 +486,63 @@ class MainActivity : AppCompatActivity() {
         permCard.addView(notifBlock)
         permCard.addView(hairlineDivider())
 
-        val screenBlock = LinearLayout(this).apply {
+        val smsBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        val screenTop = LinearLayout(this).apply {
+        val smsTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        screenIconBox = FrameLayout(this).apply {
+        smsIconBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
         }
-        screenIconImg = ImageView(this).apply {
-            setImageResource(R.drawable.ic_shield_check)
+        smsIconImg = ImageView(this).apply {
+            setImageResource(R.drawable.ic_sms)
             val p = dp(9)
             setPadding(p, p, p, p)
         }
-        screenIconBox.addView(screenIconImg)
+        smsIconBox.addView(smsIconImg)
 
-        val screenLabels = LinearLayout(this).apply {
+        val smsLabels = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(12)
                 marginEnd = dp(8)
             }
         }
-        screenLabels.addView(
+        smsLabels.addView(
             TextView(this).apply {
-                text = "Payment screen backup"
+                text = "Missed SMS backup"
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(cTextPrimary)
             },
         )
-        screenLabels.addView(
+        smsLabels.addView(
             TextView(this).apply {
-                text = "Reads green-tick receipts in GPay, PhonePe, Paytm & Super.money if alerts are missed"
+                text = "Catches bank debit SMS if status-bar notifications are muted"
                 textSize = 12f
                 setTextColor(cTextMuted)
             },
         )
-        screenBadge = TextView(this).apply {
+        smsBadge = TextView(this).apply {
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        screenTop.addView(screenIconBox)
-        screenTop.addView(screenLabels)
-        screenTop.addView(screenBadge)
-        screenBlock.addView(screenTop)
+        smsTop.addView(smsIconBox)
+        smsTop.addView(smsLabels)
+        smsTop.addView(smsBadge)
+        smsBlock.addView(smsTop)
 
-        screenEnableBtnText = TextView(this).apply {
-            text = "Enable screen backup"
+        smsActionBtnText = TextView(this).apply {
+            text = "Enable SMS backup"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(cTextPrimary)
         }
-        screenEnableBtn = LinearLayout(this).apply {
+        smsActionBtn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = roundedBox(cBtnDark, 12f, cBorder)
@@ -527,26 +551,110 @@ class MainActivity : AppCompatActivity() {
             }
             addView(
                 ImageView(this@MainActivity).apply {
-                    setImageResource(R.drawable.ic_shield_check)
+                    setImageResource(R.drawable.ic_sms)
                     setColorFilter(cEmerald)
                     layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) }
                 },
             )
-            addView(screenEnableBtnText)
-            setOnClickListener { openAccessibilitySettings() }
+            addView(smsActionBtnText)
+            setOnClickListener { handleSmsBackupAction() }
         }
-        screenBlock.addView(screenEnableBtn)
+        smsBlock.addView(smsActionBtn)
 
-        restrictedHintText = TextView(this).apply {
-            text = "Android 13+ toggle grayed out? Tap here -> App info -> ⋮ -> Allow restricted settings"
+        permCard.addView(smsBlock)
+        permCard.addView(hairlineDivider())
+
+        val receiptBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val receiptTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val receiptIconBox = FrameLayout(this).apply {
+            background = roundedBox(cEmeraldBadgeBg, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_upload)
+                    setColorFilter(cEmerald)
+                    val p = dp(9)
+                    setPadding(p, p, p, p)
+                },
+            )
+        }
+        val receiptLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "Share Receipt"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(cTextPrimary)
+                },
+            )
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "Upload green-tick screenshots or PDF statements (UPI Lite / missed SMS)"
+                    textSize = 12f
+                    setTextColor(cTextMuted)
+                },
+            )
+        }
+        val receiptBadge = TextView(this).apply {
+            text = "Offline OCR"
             textSize = 11f
-            setTextColor(cAmber)
-            setPadding(0, dp(8), 0, 0)
-            setOnClickListener { openAppDetailsSettings() }
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cEmerald)
+            background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        screenBlock.addView(restrictedHintText)
+        receiptTop.addView(receiptIconBox)
+        receiptTop.addView(receiptLabels)
+        receiptTop.addView(receiptBadge)
+        receiptBlock.addView(receiptTop)
 
-        permCard.addView(screenBlock)
+        val shareReceiptBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedBox(cEmeraldBadgeBg, 12f, cEmeraldMuted)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                topMargin = dp(12)
+            }
+            addView(
+                ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_upload)
+                    setColorFilter(cEmerald)
+                    layoutParams = LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(8) }
+                },
+            )
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "Share Receipt"
+                    textSize = 13.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(cEmerald)
+                },
+            )
+            setOnClickListener { receiptPickerLauncher.launch(arrayOf("image/*", "application/pdf")) }
+        }
+        receiptBlock.addView(shareReceiptBtn)
+
+        receiptBlock.addView(
+            TextView(this).apply {
+                text = "Or tap Share -> Log to FinDos directly from GPay, PhonePe, Paytm, or Super.money."
+                textSize = 11f
+                setTextColor(cTextSecondary)
+                setPadding(0, dp(8), 0, 0)
+            },
+        )
+
+        permCard.addView(receiptBlock)
         permCard.addView(hairlineDivider())
 
         val batteryRow = LinearLayout(this).apply {
@@ -1097,30 +1205,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val granted = DeviceStatusReporter.isNotificationGranted(this)
-        val screenGranted = DeviceStatusReporter.isAccessibilityGranted(this)
+        val smsGranted = SmsInboxSync.hasReadSmsPermission(this)
         val batIgnored = runCatching {
             getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
         }.getOrDefault(false)
         val configured = Config.isConfigured(this)
-        val active = (granted || screenGranted) && configured
+        val active = granted && configured
 
-        if (screenGranted) {
-            screenIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
-            screenIconImg.setColorFilter(cEmerald)
-            screenBadge.text = "Enabled"
-            screenBadge.setTextColor(cEmerald)
-            screenBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
-            screenEnableBtnText.text = "Manage screen backup"
-            restrictedHintText.visibility = View.GONE
+        if (smsGranted) {
+            smsIconBox.background = roundedBox(cEmeraldBadgeBg, 10f)
+            smsIconImg.setColorFilter(cEmerald)
+            smsBadge.text = "Enabled"
+            smsBadge.setTextColor(cEmerald)
+            smsBadge.background = roundedBox(cEmeraldBadgeBg, 99f, Color.parseColor("#164E3B"))
+            smsActionBtnText.text = "Sync missed SMS (last 24h)"
         } else {
-            screenIconBox.background = roundedBox(cAmberBg, 10f)
-            screenIconImg.setColorFilter(cAmber)
-            screenBadge.text = "Optional"
-            screenBadge.setTextColor(cAmber)
-            screenBadge.background = roundedBox(cAmberBg, 99f, Color.parseColor("#523C14"))
-            screenEnableBtnText.text = "Enable screen backup"
-            restrictedHintText.visibility =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) View.VISIBLE else View.GONE
+            smsIconBox.background = roundedBox(cAmberBg, 10f)
+            smsIconImg.setColorFilter(cAmber)
+            smsBadge.text = "Optional"
+            smsBadge.setTextColor(cAmber)
+            smsBadge.background = roundedBox(cAmberBg, 99f, Color.parseColor("#523C14"))
+            smsActionBtnText.text = "Enable SMS backup"
         }
 
         if (batIgnored) {
@@ -1352,7 +1457,7 @@ class MainActivity : AppCompatActivity() {
         val (url, key) = parsed
         activeTab = 0
         updateTabVisuals()
-        val syncState = if (DeviceStatusReporter.isCaptureReady(this)) "active" else "paused"
+        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
 
         testJob?.cancel()
         testBtn.isEnabled = false
@@ -1378,7 +1483,7 @@ class MainActivity : AppCompatActivity() {
             redirectToAuth(startAtSignIn = true)
             return
         }
-        val syncState = if (DeviceStatusReporter.isCaptureReady(this)) "active" else "paused"
+        val syncState = if (DeviceStatusReporter.isNotificationGranted(this)) "active" else "paused"
 
         testJob?.cancel()
         testBtn.isEnabled = false
@@ -1420,17 +1525,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openAccessibilitySettings() {
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        runCatching { startActivity(intent) }.onFailure { openAppDetailsSettings() }
+    private fun handleSmsBackupAction() {
+        if (SmsInboxSync.hasReadSmsPermission(this)) {
+            triggerSmsInboxSync(showToast = true)
+        } else {
+            smsPermissionLauncher.launch(
+                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
+            )
+        }
     }
 
-    private fun openAppDetailsSettings() {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", packageName, null),
-        )
-        startActivity(intent)
+    private fun triggerSmsInboxSync(showToast: Boolean) {
+        uiScope.launch {
+            val queued = withContext(Dispatchers.IO) {
+                SmsInboxSync.syncRecentBankSms(applicationContext, 24L)
+            }
+            if (showToast) {
+                val msg = if (queued > 0) {
+                    "Queued $queued missed bank SMS for forwarding"
+                } else {
+                    "Checked last 24h inbox — no missed bank SMS found"
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun openBatterySettings() {

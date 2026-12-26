@@ -230,11 +230,22 @@ function extractSmsDate(text) {
   const iso = /\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/.exec(text);
   if (iso) return iso[0];
 
-  const monMatch = /\b(\d{1,2})[-\s/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[-\s/]?(\d{2,4})\b/i.exec(text);
+  const monMatch = /\b(\d{1,2})[-\s/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,\s/-]*(\d{2,4})\b/i.exec(text);
   if (monMatch) {
     const day = Number(monMatch[1]);
     const mon = MONTH_MAP[monMatch[2].slice(0, 3).toLowerCase()];
     const rawYear = Number(monMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (mon && isValidCalendarDate(year, mon, day)) {
+      return `${String(year).padStart(4, '0')}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  const mdyMatch = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})[,\s/-]+(\d{2,4})\b/i.exec(text);
+  if (mdyMatch) {
+    const mon = MONTH_MAP[mdyMatch[1].slice(0, 3).toLowerCase()];
+    const day = Number(mdyMatch[2]);
+    const rawYear = Number(mdyMatch[3]);
     const year = rawYear < 100 ? 2000 + rawYear : rawYear;
     if (mon && isValidCalendarDate(year, mon, day)) {
       return `${String(year).padStart(4, '0')}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -265,7 +276,7 @@ function extractRefNo(text) {
   const upiSlash = /\bUPI\/(?:DR|CR|P2A|P2M)\/(\d{4,24})\//i.exec(text);
   if (upiSlash) return upiSlash[1];
 
-  const m = /\b(?:upi\s*)?(?:transaction\s*(?:id|no\.?)|txn\s*(?:id|no\.?)|ref(?:erence)?\s*(?:no\.?|id)|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{6,32})\b/i.exec(text);
+  const m = /\b(?:upi\s*)?(?:transaction\s*(?:id|no\.?|number)|txn\s*(?:id|no\.?|number)|ref(?:erence)?\s*(?:no\.?|number|id)|refno|upi\s*ref|ref|utr)\s*(?:[:#-]|is)?\s*([A-Z0-9]{6,32})\b/i.exec(text);
   if (m && /\d/.test(m[1])) return m[1];
   return null;
 }
