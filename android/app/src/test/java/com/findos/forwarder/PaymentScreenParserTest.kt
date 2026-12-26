@@ -208,4 +208,29 @@ class PaymentScreenParserTest {
         assertEquals("634577889900", reparsed.refNo)
         assertTrue(sanitized.body.contains("Zomato"))
     }
+
+    @Test
+    fun parsesSharedCreditReceiptAsCredited() {
+        val parsed = PaymentScreenParser.parseScreen(
+            appPackage = "com.google.android.apps.nbu.paisa.user",
+            rawNodes = listOf(
+                "₹",
+                "100.00",
+                "Received from Santosh Kumar",
+                "Completed",
+                "19 Nov 2026, 03:22 pm",
+                "UPI transaction ID",
+                "618088368169",
+                "Paid to State Bank of India 8350",
+            ),
+            capturedAtMs = capturedAtMs,
+            allowPastDate = true,
+        )
+        assertNotNull(parsed)
+        assertEquals("CREDITED", parsed!!.transactionType)
+        assertEquals("100.00", parsed.amount)
+        assertEquals("Santosh Kumar", parsed.party)
+        assertEquals("618088368169", parsed.refNo)
+        assertEquals("2026-11-19", parsed.date)
+    }
 }

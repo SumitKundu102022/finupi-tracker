@@ -59,7 +59,11 @@ object PaymentScreenParser {
 
     private val COMPLETED_WORD_RE = Regex("""\bcompleted\b""", RegexOption.IGNORE_CASE)
     private val RECEIPT_CONTEXT_RE = Regex(
-        """\b(?:upi\s*(?:transaction\s*(?:id|no\.?)|ref(?:\s*(?:no\.?|id))?|utr)|utr|paid|sent|payment)\b""",
+        """\b(?:upi\s*(?:transaction\s*(?:id|no\.?)|ref(?:\s*(?:no\.?|id))?|utr)|utr|paid|sent|received|credited|payment)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CREDIT_RECEIPT_RE = Regex(
+        """\b(?:received\s+(?:from|₹|rs\.?|inr)|(?:paid|sent)\s+you|money\s+received|credited\s+to)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -117,14 +121,24 @@ object PaymentScreenParser {
         if (nonPromoNodes.isEmpty()) return null
         val nonPromoText = nonPromoNodes.joinToString("\n")
 
-        if (PAID_ROW_MULTI_RE.findAll(nonPromoText).count() > 1) return null
+        val multiRowCheckText = if (CREDIT_RECEIPT_RE.containsMatchIn(nonPromoText)) {
+            Regex("""\bpaid\s+(?:to|by)\s+[^\n]*\b\d{4}\b""", RegexOption.IGNORE_CASE).replace(nonPromoText, " ")
+        } else {
+            nonPromoText
+        }
+        if (PAID_ROW_MULTI_RE.findAll(multiRowCheckText).count() > 1) return null
 
         val amount = extractSingleAmount(nonPromoText) ?: return null
 
         val isUpiLite = UPI_LITE_TOPUP_RE.containsMatchIn(nonPromoText)
+        val isCreditReceipt = allowPastDate &&
+            !isUpiLite &&
+            !Regex("""\bself\s+transfer\b""", RegexOption.IGNORE_CASE).containsMatchIn(nonPromoText) &&
+            CREDIT_RECEIPT_RE.containsMatchIn(nonPromoText)
         val hasSuccessPhrase =
             SUCCESS_CONFIRM_RE.containsMatchIn(nonPromoText) ||
                 (COMPLETED_WORD_RE.containsMatchIn(nonPromoText) && RECEIPT_CONTEXT_RE.containsMatchIn(nonPromoText)) ||
+                (isCreditReceipt && RECEIPT_CONTEXT_RE.containsMatchIn(nonPromoText)) ||
                 (isUpiLite && Regex("""\b(?:successful|completed|done)\b""", RegexOption.IGNORE_CASE).containsMatchIn(nonPromoText))
         if (!hasSuccessPhrase) return null
 
@@ -135,13 +149,14 @@ object PaymentScreenParser {
         }
 
         val refNo = extractScreenRefNo(nonPromoText)
-        val party = TransactionParser.redactSensitiveText(extractScreenParty(nonPromoNodes, isUpiLite))
-            .ifBlank { if (isUpiLite) "UPI LITE Top-up" else "UPI transaction" }
+        val party = TransactionParser.redactSensitiveText(
+            if (isCreditReceipt) extractCreditScreenParty(nonPromoNodes) else extractScreenParty(nonPromoNodes, isUpiLite),
+        ).ifBlank { if (isUpiLite) "UPI LITE Top-up" else "UPI transaction" }
         val date = TransactionParser.extractSmsDate(nonPromoText) ?: formatDate(capturedAtMs, tzId)
 
         return ParsedTransaction(
             amount = amount,
-            transactionType = "DEBITED",
+            transactionType = if (isCreditReceipt) "CREDITED" else "DEBITED",
             date = date,
             party = party,
             refNo = refNo,
@@ -241,6 +256,34 @@ object PaymentScreenParser {
             if (isUsableParty(candidate)) return candidate
         }
 
+        return "UPI transaction"
+    }
+
+    private fun extractCreditScreenParty(nodes: List<String>): String {
+        val inlineFromRe = Regex("""^(?:received\s+from|from)\s+(.+)$""", RegexOption.IGNORE_CASE)
+        for (node in nodes) {
+            val m = inlineFromRe.find(node) ?: continue
+            val candidate = cleanScreenParty(m.groupValues[1])
+            if (isUsableParty(candidate)) return candidate
+        }
+
+        val paidYouRe = Regex("""^(.+?)\s+(?:paid|sent)\s+you\b""", RegexOption.IGNORE_CASE)
+        for (node in nodes) {
+            val m = paidYouRe.find(node) ?: continue
+            val candidate = cleanScreenParty(m.groupValues[1])
+            if (isUsableParty(candidate)) return candidate
+        }
+
+        val labelOnlyRe = Regex("""^(?:received\s+from|from|sender)\s*:?$""", RegexOption.IGNORE_CASE)
+        for (i in 0 until nodes.size - 1) {
+            if (!labelOnlyRe.matches(nodes[i])) continue
+            for (offset in 1..2) {
+                val next = nodes.getOrNull(i + offset) ?: break
+                if (CURRENCY_AMOUNT_RE.containsMatchIn(next) || GENERIC_LABEL_NOISE_RE.matches(next)) continue
+                val candidate = cleanScreenParty(next)
+                if (isUsableParty(candidate)) return candidate
+            }
+        }
         return "UPI transaction"
     }
 

@@ -22,6 +22,16 @@ data class OcrPage(
     val width: Int,
 )
 
+data class PositionedGlyph(
+    val text: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val spaceWidth: Float,
+    val spaceBefore: Boolean = false,
+)
+
 data class ReceiptCandidate(
     val amount: String,
     val transactionType: String, // "DEBITED" | "CREDITED"
@@ -102,6 +112,117 @@ object ReceiptDocumentParser {
         """\b(?:success(?:ful)?|completed|debit|credit)\b""",
         RegexOption.IGNORE_CASE,
     )
+
+    /**
+     * Groups individual PDF glyphs into column-separated [OcrTextLine] cells using
+     * vertical baseline proximity and horizontal column gaps.
+     */
+    fun splitGlyphRunsToOcrLines(glyphs: List<PositionedGlyph>): List<OcrTextLine> {
+        val visible = glyphs.filter { it.text.isNotBlank() }
+        if (visible.isEmpty()) return emptyList()
+
+        data class Band(
+            val items: MutableList<PositionedGlyph>,
+            var centerYSum: Double,
+            var heightSum: Double,
+        )
+
+        val sortedByY = visible.sortedWith(
+            compareBy<PositionedGlyph> { it.y - it.height.coerceAtLeast(1f) * 0.5f }.thenBy { it.x },
+        )
+
+        val bands = mutableListOf<Band>()
+        for (g in sortedByY) {
+            val h = g.height.coerceAtLeast(1f)
+            val cy = (g.y - h * 0.5f).toDouble()
+            val last = bands.lastOrNull()
+            if (last == null) {
+                bands.add(Band(mutableListOf(g), cy, h.toDouble()))
+                continue
+            }
+            val avgY = last.centerYSum / last.items.size
+            val avgH = (last.heightSum / last.items.size).coerceAtLeast(1.0)
+            if (abs(cy - avgY) <= maxOf(avgH * 0.55, 4.0)) {
+                last.items.add(g)
+                last.centerYSum += cy
+                last.heightSum += h
+            } else {
+                bands.add(Band(mutableListOf(g), cy, h.toDouble()))
+            }
+        }
+
+        val out = ArrayList<OcrTextLine>(bands.size * 2)
+        for (band in bands) {
+            val row = band.items.sortedWith(compareBy<PositionedGlyph> { it.x }.thenBy { it.y })
+            var sb = StringBuilder()
+            var runLeft = 0f
+            var runRight = 0f
+            var runTop = 0f
+            var runBottom = 0f
+            var maxH = 1f
+            var hasRun = false
+
+            fun flushRun() {
+                if (!hasRun) return
+                val text = sb.toString().trim()
+                if (text.isNotEmpty()) {
+                    val left = Math.round(runLeft)
+                    val top = Math.round(runTop)
+                    val right = Math.round(runRight).coerceAtLeast(left + 1)
+                    val bottom = Math.round(runBottom).coerceAtLeast(top + 1)
+                    out.add(OcrTextLine(text = text, left = left, top = top, right = right, bottom = bottom))
+                }
+                sb = StringBuilder()
+                hasRun = false
+            }
+
+            for (g in row) {
+                val gW = g.width.coerceAtLeast(0f)
+                val gH = g.height.coerceAtLeast(1f)
+                val gTop = g.y - gH
+                val gBottom = g.y
+                if (!hasRun) {
+                    sb.append(g.text)
+                    runLeft = g.x
+                    runRight = g.x + gW
+                    runTop = gTop
+                    runBottom = gBottom
+                    maxH = gH
+                    hasRun = true
+                    continue
+                }
+                val gap = g.x - runRight
+                val colGapThreshold = maxOf(maxOf(maxH, gH) * 1.2f, 10f)
+                if (gap >= colGapThreshold) {
+                    flushRun()
+                    sb.append(g.text)
+                    runLeft = g.x
+                    runRight = g.x + gW
+                    runTop = gTop
+                    runBottom = gBottom
+                    maxH = gH
+                    hasRun = true
+                } else {
+                    val spaceThreshold = minOf(maxOf(g.spaceWidth * 0.45f, 1.0f), maxOf(gH * 0.22f, 1.0f))
+                    val endsWithSignPrefix = sb.length == 1 && (sb[0] == '₹' || sb[0] == '+' || sb[0] == '-')
+                    if (((g.spaceBefore && gap > 0.1f) || gap >= spaceThreshold) &&
+                        sb.isNotEmpty() &&
+                        sb.last() != ' ' &&
+                        !endsWithSignPrefix
+                    ) {
+                        sb.append(' ')
+                    }
+                    sb.append(g.text)
+                    runRight = maxOf(runRight, g.x + gW)
+                    runTop = minOf(runTop, gTop)
+                    runBottom = maxOf(runBottom, gBottom)
+                    maxH = maxOf(maxH, gH)
+                }
+            }
+            flushRun()
+        }
+        return out
+    }
 
     /**
      * Parses OCR pages using spatial bounding boxes so the right-hand "Amount" column
@@ -204,9 +325,26 @@ object ReceiptDocumentParser {
         }
 
         return rows.map { row ->
-            row.sortedBy { it.left }
-                .joinToString(" | ") { it.text }
-                .trim()
+            val sorted = row.sortedBy { it.left }
+            val avgH = sorted.map { it.height }.average().coerceAtLeast(10.0)
+            val colGapThreshold = (avgH * 1.15).toInt().coerceAtLeast(10)
+            val sb = StringBuilder()
+            for (i in sorted.indices) {
+                val cur = sorted[i]
+                if (i == 0) {
+                    sb.append(cur.text)
+                    continue
+                }
+                val prev = sorted[i - 1]
+                val gap = cur.left - prev.right
+                when {
+                    gap >= colGapThreshold -> sb.append(" | ")
+                    gap <= 2 && Regex("""^(?:[₹+-]|Rs\.?)$""", RegexOption.IGNORE_CASE).matches(prev.text) -> Unit
+                    else -> sb.append(' ')
+                }
+                sb.append(cur.text)
+            }
+            sb.toString().trim()
         }
     }
 
@@ -358,41 +496,59 @@ object ReceiptDocumentParser {
         var txnType: String? = null
         var party: String? = null
 
-        for (cell in cells) {
-            if (LEADING_DATE_RE.matches(cell) || DATE_FRAGMENT_RE.matches(cell)) continue
-            if (TIME_12H_RE.matches(cell) || TIME_24H_RE.matches(cell)) continue
-            if (Regex("""^(?:upi\s*)?ref(?:erence)?\s*(?:no\.?|number|id)""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
-            if (Regex("""^(?:paid\s+by)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
-            if (Regex("""^paid\s+to\s+.*\b\d{4}$""", RegexOption.IGNORE_CASE).containsMatchIn(cell) && txnType == "CREDITED") continue
-            if (CURRENCY_GLITCH_AMOUNT_RE.matches(cell)) continue
+        val meaningfulCells = cells.filterNot { cell ->
+            LEADING_DATE_RE.matches(cell) ||
+                DATE_FRAGMENT_RE.matches(cell) ||
+                TIME_12H_RE.matches(cell) ||
+                TIME_24H_RE.matches(cell) ||
+                Regex("""^(?:upi\s*)?ref(?:erence)?\s*(?:no\.?|number|id)""", RegexOption.IGNORE_CASE).containsMatchIn(cell) ||
+                Regex("""^(?:paid\s+by)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cell) ||
+                CURRENCY_GLITCH_AMOUNT_RE.matches(cell)
+        }
 
-            Regex("""^Self\s+transfer\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)?.let { m ->
+        // Pass 1: Self-transfers and incoming credits take precedence over bank settlement lines ("Paid to <Bank> 8350").
+        for (cell in meaningfulCells) {
+            val selfMatch = Regex("""^Self\s+transfer\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)
+            if (selfMatch != null) {
                 isSelfTransfer = true
                 txnType = "DEBITED"
-                party = "Self transfer to ${cleanCellParty(m.groupValues[1])}".trim()
-                return@let
+                party = "Self transfer to ${cleanCellParty(selfMatch.groupValues[1])}".trim()
+                break
             }
-            if (party != null) break
 
-            Regex("""^Received\s+from\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)?.let { m ->
+            val recvMatch = Regex("""^(?:(?:Money\s+)?Received|Refund|Cashback)\s+(?:received\s+)?from\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)
+            if (recvMatch != null) {
                 txnType = "CREDITED"
-                party = cleanCellParty(m.groupValues[1])
-                return@let
+                party = cleanCellParty(recvMatch.groupValues[1])
+                break
             }
-            if (party != null) break
 
-            Regex("""^(?:Paid|Sent)\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)?.let { m ->
-                txnType = "DEBITED"
-                party = cleanCellParty(m.groupValues[1])
-                return@let
+            val credMatch = Regex("""^Credited\s+(?:from|by)\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)
+            if (credMatch != null) {
+                txnType = "CREDITED"
+                party = cleanCellParty(credMatch.groupValues[1])
+                break
             }
-            if (party != null) break
+        }
+
+        // Pass 2: Outgoing debits ("Paid to ..." / "Sent to ..."), ignoring trailing bank-account settlement tails.
+        if (party == null) {
+            val hasCreditKeyword = Regex("""\b(?:received\s+from|credited|refund)\b""", RegexOption.IGNORE_CASE).containsMatchIn(joined)
+            for (cell in meaningfulCells) {
+                if (hasCreditKeyword && Regex("""^paid\s+to\s+.*\b\d{4}$""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
+                val paidMatch = Regex("""^(?:Paid|Sent)\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)
+                if (paidMatch != null) {
+                    txnType = "DEBITED"
+                    party = cleanCellParty(paidMatch.groupValues[1])
+                    break
+                }
+            }
         }
 
         val resolvedType = txnType ?: run {
             val lowerJoined = joined.lowercase(Locale.ROOT)
             when {
-                Regex("""\b(?:received\s+from|credited|refund)\b""", RegexOption.IGNORE_CASE).containsMatchIn(joined) -> "CREDITED"
+                Regex("""\b(?:received\s+from|money\s+received|credited|refund)\b""", RegexOption.IGNORE_CASE).containsMatchIn(joined) -> "CREDITED"
                 Regex("""\bself\s+transfer\b""", RegexOption.IGNORE_CASE).containsMatchIn(joined) -> {
                     isSelfTransfer = true
                     "DEBITED"

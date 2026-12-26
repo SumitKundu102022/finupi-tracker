@@ -253,4 +253,207 @@ class ReceiptDocumentParserTest {
         assertEquals("399.00", parsed.items[2].amount)
         assertEquals("645245457092", parsed.items[2].refNo)
     }
+
+    @Test
+    fun splitsPdfGlyphRunsIntoExactColumnsAndParsesGPayAmounts() {
+        val glyphs = mutableListOf<PositionedGlyph>()
+        val scale = 2160f / 595f
+        val charW = 5.2f * scale
+        val spaceW = 3.0f * scale
+        val lineH = 9.0f * scale
+
+        fun addCell(text: String, startXPt: Float, yPt: Float, kernFirstRupee: Boolean = false) {
+            var curX = startXPt * scale
+            text.forEachIndexed { idx, ch ->
+                if (ch == ' ') {
+                    curX += spaceW
+                } else {
+                    glyphs.add(
+                        PositionedGlyph(
+                            text = ch.toString(),
+                            x = curX,
+                            y = yPt * scale,
+                            width = charW,
+                            height = lineH,
+                            spaceWidth = spaceW,
+                        ),
+                    )
+                    curX += charW
+                    if (kernFirstRupee && idx == 0 && ch == '₹') {
+                        curX += spaceW * 0.5f
+                    }
+                }
+            }
+        }
+
+        // Top summary row (should be ignored)
+        addCell("Transaction statement period", 24f, 110f)
+        addCell("Sent", 340f, 110f)
+        addCell("Received", 490f, 110f)
+        addCell("01 November 2026 - 30 November 2026", 24f, 128f)
+        addCell("₹2,461", 340f, 128f)
+        addCell("₹5,100", 490f, 128f)
+
+        // Header
+        addCell("Date & time", 24f, 165f)
+        addCell("Transaction details", 140f, 165f)
+        addCell("Amount", 535f, 165f)
+
+        // Row 1: Self transfer ₹1,000
+        addCell("01 Nov, 2026", 24f, 195f)
+        addCell("Self transfer to State Bank of India 8350", 140f, 195f)
+        addCell("₹1,000", 538f, 195f)
+        addCell("10:51 AM", 24f, 211f)
+        addCell("UPI reference number: 667151382752", 140f, 211f)
+        addCell("Paid by HDFC Bank 9008", 140f, 227f)
+
+        // Row 2: PUNE MAHANAGAR ₹10 (tight ₹)
+        addCell("04 Nov, 2026", 24f, 255f)
+        addCell("Paid to PUNE MAHANAGAR PARIVAHAN MAHAMANDAL LTD", 140f, 255f)
+        addCell("₹10", 550f, 255f)
+        addCell("04:37 PM", 24f, 271f)
+        addCell("UPI reference number: 630815713388", 140f, 271f)
+        addCell("Paid by State Bank of India 8350", 140f, 287f)
+
+        // Row 3: OpenAI LLC ₹399 (slight kerning after ₹)
+        addCell("06 Nov, 2026", 24f, 315f)
+        addCell("Paid to OpenAI LLC", 140f, 315f)
+        addCell("₹399", 545f, 315f, kernFirstRupee = true)
+        addCell("03:23 AM", 24f, 331f)
+        addCell("UPI reference number: 645245457092", 140f, 331f)
+        addCell("Paid by State Bank of India 8350", 140f, 347f)
+
+        // Row 4: Sumana Kundu ₹2,000
+        addCell("13 Nov, 2026", 24f, 375f)
+        addCell("Paid to Sumana Kundu", 140f, 375f)
+        addCell("₹2,000", 538f, 375f)
+        addCell("07:03 PM", 24f, 391f)
+        addCell("UPI reference number: 631750672086", 140f, 391f)
+        addCell("Paid by State Bank of India 8350", 140f, 407f)
+
+        // Row 5: Self transfer ₹7,500
+        addCell("13 Nov, 2026", 24f, 435f)
+        addCell("Self transfer to State Bank of India 8350", 140f, 435f)
+        addCell("₹7,500", 538f, 435f)
+        addCell("08:25 PM", 24f, 451f)
+        addCell("UPI reference number: 132818721010", 140f, 451f)
+        addCell("Paid by HDFC Bank 9008", 140f, 467f)
+
+        // Row 6: FLEXIRIDE ₹1
+        addCell("16 Nov, 2026", 24f, 495f)
+        addCell("Paid to FLEXIRIDE SOLUTIONS PRIVATE LIMITED", 140f, 495f)
+        addCell("₹1", 554f, 495f)
+        addCell("10:37 AM", 24f, 511f)
+        addCell("UPI reference number: 632059558975", 140f, 511f)
+        addCell("Paid by State Bank of India 8350", 140f, 527f)
+
+        // Row 7: Received ₹5,000
+        addCell("27 Nov, 2026", 24f, 555f)
+        addCell("Received from ANIKET SURESH SAVKAR", 140f, 555f)
+        addCell("₹5,000", 538f, 555f)
+        addCell("12:54 PM", 24f, 571f)
+        addCell("UPI reference number: 575005755966", 140f, 571f)
+        addCell("Paid to State Bank of India 8350", 140f, 587f)
+
+        val ocrLines = ReceiptDocumentParser.splitGlyphRunsToOcrLines(glyphs)
+        val parsed = ReceiptDocumentParser.parseOcrPages(
+            listOf(OcrPage(ocrLines, 2160)),
+            nowMs = nowMs,
+        )
+
+        assertTrue(parsed.isStatement)
+        assertEquals(7, parsed.items.size)
+
+        assertEquals(true, parsed.items[0].isSelfTransfer)
+        assertEquals("1000.00", parsed.items[0].amount)
+
+        assertEquals(false, parsed.items[1].isSelfTransfer)
+        assertEquals("PUNE MAHANAGAR PARIVAHAN MAHAMANDAL LTD", parsed.items[1].party)
+        assertEquals("10.00", parsed.items[1].amount)
+
+        assertEquals("OpenAI LLC", parsed.items[2].party)
+        assertEquals("399.00", parsed.items[2].amount)
+
+        assertEquals("Sumana Kundu", parsed.items[3].party)
+        assertEquals("2000.00", parsed.items[3].amount)
+
+        assertEquals(true, parsed.items[4].isSelfTransfer)
+        assertEquals("7500.00", parsed.items[4].amount)
+
+        assertEquals("FLEXIRIDE SOLUTIONS PRIVATE LIMITED", parsed.items[5].party)
+        assertEquals("1.00", parsed.items[5].amount)
+
+        assertEquals("CREDITED", parsed.items[6].transactionType)
+        assertEquals("ANIKET SURESH SAVKAR", parsed.items[6].party)
+        assertEquals("5000.00", parsed.items[6].amount)
+    }
+
+    @Test
+    fun preservesWordSpacesEvenWhenPdfWidthOfSpaceIsOverstated() {
+        val glyphs = mutableListOf<PositionedGlyph>()
+        val scale = 2160f / 595f
+        val charW = 5.5f * scale
+        val actualWordGap = 2.56f * scale
+        val inflatedSpaceW = 6.70f * scale
+        val lineH = 8.5f * scale
+
+        fun addTightCell(text: String, startXPt: Float, yPt: Float) {
+            var curX = startXPt * scale
+            text.forEach { ch ->
+                if (ch == ' ') {
+                    curX += actualWordGap
+                } else {
+                    glyphs.add(
+                        PositionedGlyph(
+                            text = ch.toString(),
+                            x = curX,
+                            y = yPt * scale,
+                            width = charW,
+                            height = lineH,
+                            spaceWidth = inflatedSpaceW,
+                        ),
+                    )
+                    curX += charW
+                }
+            }
+        }
+
+        addTightCell("Date & time", 30f, 120f)
+        addTightCell("Transaction details", 145f, 120f)
+        addTightCell("Amount", 535f, 120f)
+
+        // Self transfer with understated space gap and overstated widthOfSpace
+        addTightCell("19 Nov, 2026", 30f, 155f)
+        addTightCell("Self transfer to State Bank of India 8350", 145f, 155f)
+        addTightCell("₹500", 545f, 155f)
+        addTightCell("10:55 AM", 30f, 171f)
+        addTightCell("UPI reference number: 632334453323", 145f, 171f)
+        addTightCell("Paid by HDFC Bank 9008", 145f, 187f)
+
+        // Received credit followed by "Paid to State Bank of India 8350" settlement line
+        addTightCell("27 Nov, 2026", 30f, 220f)
+        addTightCell("Received from ANIKET SURESH SAVKAR", 145f, 220f)
+        addTightCell("₹5,000", 538f, 220f)
+        addTightCell("12:54 PM", 30f, 236f)
+        addTightCell("UPI reference number: 575005755966", 145f, 236f)
+        addTightCell("Paid to State Bank of India 8350", 145f, 252f)
+
+        val ocrLines = ReceiptDocumentParser.splitGlyphRunsToOcrLines(glyphs)
+        val parsed = ReceiptDocumentParser.parseOcrPages(
+            listOf(OcrPage(ocrLines, 2160)),
+            nowMs = nowMs,
+        )
+
+        assertTrue(parsed.isStatement)
+        assertEquals(2, parsed.items.size)
+
+        assertEquals(true, parsed.items[0].isSelfTransfer)
+        assertEquals("DEBITED", parsed.items[0].transactionType)
+        assertEquals("500.00", parsed.items[0].amount)
+
+        assertEquals(false, parsed.items[1].isSelfTransfer)
+        assertEquals("CREDITED", parsed.items[1].transactionType)
+        assertEquals("ANIKET SURESH SAVKAR", parsed.items[1].party)
+        assertEquals("5000.00", parsed.items[1].amount)
+    }
 }

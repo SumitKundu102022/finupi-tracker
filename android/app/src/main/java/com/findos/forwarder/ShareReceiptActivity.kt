@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -33,6 +34,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.Writer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -92,6 +98,11 @@ class ShareReceiptActivity : AppCompatActivity() {
     private lateinit var statementContainer: LinearLayout
     private lateinit var statementSummaryText: TextView
     private lateinit var statementHintText: TextView
+    private lateinit var toggleAllBtn: TextView
+    private lateinit var statementFilterRow: LinearLayout
+    private var nonSelfFilterChip: TextView? = null
+    private var selfFilterChip: TextView? = null
+    private var creditFilterChip: TextView? = null
     private lateinit var statementRowsLayout: LinearLayout
     private val statementItems = mutableListOf<ReceiptCandidate>()
     private val statementChecked = mutableListOf<Boolean>()
@@ -331,7 +342,7 @@ class ShareReceiptActivity : AppCompatActivity() {
             addView(statementSummaryText)
             addView(statementHintText)
         }
-        val toggleAllBtn = TextView(this).apply {
+        toggleAllBtn = TextView(this).apply {
             text = "Toggle all"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
@@ -342,7 +353,17 @@ class ShareReceiptActivity : AppCompatActivity() {
         }
         stmtHeader.addView(stmtInfoCol)
         stmtHeader.addView(toggleAllBtn)
-        statementContainer.addSpaced(stmtHeader, 12)
+        statementContainer.addSpaced(stmtHeader, 10)
+
+        statementFilterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val statementFilterScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(statementFilterRow)
+        }
+        statementContainer.addSpaced(statementFilterScroll, 12)
 
         statementRowsLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         statementContainer.addSpaced(statementRowsLayout, 14)
@@ -581,9 +602,57 @@ class ShareReceiptActivity : AppCompatActivity() {
         }
         val selfCount = items.count { it.isSelfTransfer }
         statementHintText.text = if (selfCount > 0 && hasNonSelf) {
-            "$selfCount self transfer(s) unchecked by default · tap row to toggle"
+            "$selfCount self transfer(s) unchecked by default · filter or tap rows"
         } else {
-            "Tap any row to include or exclude before forwarding"
+            "Use filters or tap any row to include or exclude"
+        }
+        setupStatementFilterChips()
+        renderStatementRows()
+    }
+
+    private fun setupStatementFilterChips() {
+        statementFilterRow.removeAllViews()
+        nonSelfFilterChip = null
+        selfFilterChip = null
+        creditFilterChip = null
+
+        val nonSelfCount = statementItems.count { !it.isSelfTransfer }
+        val selfCount = statementItems.count { it.isSelfTransfer }
+        val creditCount = statementItems.count { it.transactionType == "CREDITED" }
+
+        fun makeChip(onClick: () -> Unit): TextView = TextView(this).apply {
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            setPadding(dp(11), dp(6), dp(11), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(8) }
+            setOnClickListener { onClick() }
+        }
+
+        if (nonSelfCount > 0) {
+            nonSelfFilterChip = makeChip { toggleCategorySelection { !it.isSelfTransfer } }
+            statementFilterRow.addView(nonSelfFilterChip)
+        }
+        if (selfCount > 0) {
+            selfFilterChip = makeChip { toggleCategorySelection { it.isSelfTransfer } }
+            statementFilterRow.addView(selfFilterChip)
+        }
+        if (creditCount > 0 && creditCount < statementItems.size) {
+            creditFilterChip = makeChip { toggleCategorySelection { it.transactionType == "CREDITED" } }
+            statementFilterRow.addView(creditFilterChip)
+        }
+    }
+
+    private fun toggleCategorySelection(predicate: (ReceiptCandidate) -> Boolean) {
+        val matchingIndices = statementItems.indices.filter { predicate(statementItems[it]) }
+        if (matchingIndices.isEmpty()) return
+        val allMatchingChecked = matchingIndices.all { statementChecked.getOrElse(it) { false } }
+        val targetState = !allMatchingChecked
+        for (idx in matchingIndices) {
+            statementChecked[idx] = targetState
         }
         renderStatementRows()
     }
@@ -604,6 +673,7 @@ class ShareReceiptActivity : AppCompatActivity() {
                 setOnCheckedChangeListener { _, isChecked ->
                     statementChecked[index] = isChecked
                     row.alpha = if (item.isSelfTransfer && !isChecked) 0.72f else 1f
+                    row.background = roundedBox(cRowBg, 12f, if (isChecked) cBorder else Color.parseColor("#18202C"))
                     updateStatementSummary()
                 }
             }
@@ -664,12 +734,54 @@ class ShareReceiptActivity : AppCompatActivity() {
 
     private fun updateStatementSummary() {
         val count = statementChecked.count { it }
-        val totalAmt = statementItems.filterIndexed { i, _ -> statementChecked.getOrElse(i) { false } }
-            .sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-        statementSummaryText.text = "$count of ${statementItems.size} selected · ${Config.formatInr(totalAmt)}"
+        var debitedAmt = 0.0
+        var creditedAmt = 0.0
+        for ((i, item) in statementItems.withIndex()) {
+            if (!statementChecked.getOrElse(i) { false }) continue
+            val amt = item.amount.toDoubleOrNull() ?: 0.0
+            if (item.transactionType == "CREDITED") creditedAmt += amt else debitedAmt += amt
+        }
+        val amtText = when {
+            count == 0 -> ""
+            debitedAmt > 0.0 && creditedAmt > 0.0 -> " · -${Config.formatInr(debitedAmt)} / +${Config.formatInr(creditedAmt)}"
+            creditedAmt > 0.0 -> " · +${Config.formatInr(creditedAmt)}"
+            else -> " · -${Config.formatInr(debitedAmt)}"
+        }
+        statementSummaryText.text = "$count of ${statementItems.size} selected$amtText"
+        toggleAllBtn.text = if (count == statementItems.size && statementItems.isNotEmpty()) "Deselect all" else "Select all"
+        refreshFilterChips()
         submitText.text = if (count > 0) "Forward $count Selected to FinDos" else "Select at least 1 row"
         submitBtn.isEnabled = count > 0
         submitBtn.alpha = if (count > 0) 1f else 0.55f
+    }
+
+    private fun refreshFilterChips() {
+        fun styleChip(chip: TextView?, label: String, accentColor: Int, activeBg: Int, activeBorder: Int, predicate: (ReceiptCandidate) -> Boolean) {
+            if (chip == null) return
+            val indices = statementItems.indices.filter { predicate(statementItems[it]) }
+            val total = indices.size
+            val selected = indices.count { statementChecked.getOrElse(it) { false } }
+            val allSelected = total > 0 && selected == total
+            chip.text = when {
+                allSelected -> "✓ $label ($total)"
+                selected in 1 until total -> "$label ($selected/$total)"
+                else -> "$label ($total)"
+            }
+            if (allSelected) {
+                chip.setTextColor(accentColor)
+                chip.background = roundedBox(activeBg, 99f, activeBorder)
+            } else if (selected > 0) {
+                chip.setTextColor(cTextPrimary)
+                chip.background = roundedBox(cBtnDark, 99f, activeBorder)
+            } else {
+                chip.setTextColor(cTextSecondary)
+                chip.background = roundedBox(cRowBg, 99f, cInputBorder)
+            }
+        }
+
+        styleChip(nonSelfFilterChip, "Non-self", cEmerald, cEmeraldBadgeBg, Color.parseColor("#164E3B")) { !it.isSelfTransfer }
+        styleChip(selfFilterChip, "Self", cAmber, cAmberBg, Color.parseColor("#785212")) { it.isSelfTransfer }
+        styleChip(creditFilterChip, "Received", cEmerald, cEmeraldBadgeBg, Color.parseColor("#164E3B")) { it.transactionType == "CREDITED" }
     }
 
     private fun isPdfUri(uri: Uri): Boolean {
@@ -690,6 +802,97 @@ class ShareReceiptActivity : AppCompatActivity() {
     }
 
     private suspend fun recognizePdfPages(uri: Uri): List<OcrPage> = withContext(Dispatchers.IO) {
+        val vectorPages = try {
+            extractPdfPagesViaPdfBox(uri)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        if (vectorPages.sumOf { it.lines.size } >= 3) {
+            return@withContext vectorPages
+        }
+        recognizePdfPagesViaOcr(uri)
+    }
+
+    private fun extractPdfPagesViaPdfBox(uri: Uri): List<OcrPage> {
+        PDFBoxResourceLoader.init(applicationContext)
+        val input = contentResolver.openInputStream(uri) ?: return emptyList()
+        return input.use { stream ->
+            PDDocument.load(stream).use { doc ->
+                val maxPages = minOf(doc.numberOfPages, MAX_PDF_PAGES)
+                val pages = ArrayList<OcrPage>(maxPages)
+                val sinkWriter = object : Writer() {
+                    override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
+                    override fun flush() = Unit
+                    override fun close() = Unit
+                }
+                for (pageIndex in 0 until maxPages) {
+                    val pdPage = doc.getPage(pageIndex)
+                    val box = pdPage.cropBox ?: pdPage.mediaBox
+                    val rawWidth = if (pdPage.rotation == 90 || pdPage.rotation == 270) {
+                        (box?.height ?: 842f).coerceAtLeast(100f)
+                    } else {
+                        (box?.width ?: 595f).coerceAtLeast(100f)
+                    }
+                    val targetW = 2160
+                    val coordScale = targetW.toFloat() / rawWidth
+                    val glyphs = ArrayList<PositionedGlyph>(512)
+                    var pendingSpace = false
+                    val stripper = object : PDFTextStripper() {
+                        override fun writeWordSeparator() {
+                            pendingSpace = true
+                        }
+
+                        override fun writeLineSeparator() {
+                            pendingSpace = true
+                        }
+
+                        override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                            if (textPositions == null) return
+                            for (pos in textPositions) {
+                                val u = pos.unicode ?: continue
+                                if (u.isBlank()) {
+                                    pendingSpace = true
+                                    continue
+                                }
+                                val rawH = when {
+                                    pos.heightDir > 0.5f -> pos.heightDir
+                                    pos.fontSizeInPt > 0.5f -> pos.fontSizeInPt * 0.85f
+                                    else -> 9f
+                                }
+                                val rawSpace = minOf(
+                                    if (pos.widthOfSpace > 0.5f) pos.widthOfSpace else rawH * 0.3f,
+                                    rawH * 0.38f,
+                                )
+                                glyphs.add(
+                                    PositionedGlyph(
+                                        text = u,
+                                        x = pos.xDirAdj * coordScale,
+                                        y = pos.yDirAdj * coordScale,
+                                        width = pos.widthDirAdj.coerceAtLeast(0f) * coordScale,
+                                        height = rawH * coordScale,
+                                        spaceWidth = rawSpace * coordScale,
+                                        spaceBefore = pendingSpace,
+                                    ),
+                                )
+                                pendingSpace = false
+                            }
+                        }
+                    }
+                    stripper.sortByPosition = true
+                    stripper.startPage = pageIndex + 1
+                    stripper.endPage = pageIndex + 1
+                    stripper.writeText(doc, sinkWriter)
+                    val ocrLines = ReceiptDocumentParser.splitGlyphRunsToOcrLines(glyphs)
+                    pages.add(OcrPage(ocrLines, targetW))
+                }
+                pages
+            }
+        }
+    }
+
+    private suspend fun recognizePdfPagesViaOcr(uri: Uri): List<OcrPage> = withContext(Dispatchers.IO) {
         val pfd = contentResolver.openFileDescriptor(uri, "r") ?: return@withContext emptyList()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val pages = mutableListOf<OcrPage>()
