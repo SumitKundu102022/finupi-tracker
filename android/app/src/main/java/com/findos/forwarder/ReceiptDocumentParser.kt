@@ -17,6 +17,11 @@ data class OcrTextLine(
     val height: Int get() = (bottom - top).coerceAtLeast(12)
 }
 
+data class OcrPage(
+    val lines: List<OcrTextLine>,
+    val width: Int,
+)
+
 data class ReceiptCandidate(
     val amount: String,
     val transactionType: String, // "DEBITED" | "CREDITED"
@@ -46,17 +51,17 @@ object ReceiptDocumentParser {
     )
 
     private val DATE_RANGE_LINE_RE = Regex(
-        """\d{1,2}\s+[A-Za-z]{3,9}[,\s]*\d{2,4}\s+(?:to|-|–)\s+\d{1,2}\s+[A-Za-z]{3,9}[,\s]*\d{2,4}""",
+        """\d{1,2}\s+[A-Za-z]{3,9}[.,\s]*\d{2,4}\s+(?:to|-|–)\s+\d{1,2}\s+[A-Za-z]{3,9}[.,\s]*\d{2,4}""",
         RegexOption.IGNORE_CASE,
     )
 
     private val LEADING_DATE_RE = Regex(
-        """^(?:(?:\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))|(?:\d{1,2}[-\s/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,\s/-]+\d{2,4})|(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}[,\s/-]+\d{2,4})|(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}))(?:\b|$)""",
+        """^(?:(?:\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))|(?:\d{1,2}[-\s/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[.,\s/-]+\d{2,4})|(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}[.,\s/-]+\d{2,4})|(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}))(?:\b|$)""",
         RegexOption.IGNORE_CASE,
     )
 
     private val BLOCK_END_NOISE_RE = Regex(
-        """^(?:note:\s*this\s+statement|powered\s+by|page\s+\d+\s+of\s+\d+|date\s*&\s*time\b|transaction\s+statement\b)""",
+        """^(?:note\s*:?\s*this\s+statement|powered\s+by|page\s+\d+\s+of\s+\d+|date\s*&\s*time\b|transaction\s+statement\b)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -73,8 +78,13 @@ object ReceiptDocumentParser {
         RegexOption.IGNORE_CASE,
     )
 
+    private val CURRENCY_GLITCH_AMOUNT_RE = Regex(
+        """^(?:[+-]\s*)?(?:₹|\bRs\.?|\bINR|[?FRTZ€£¥=*~#])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val DATE_FRAGMENT_RE = Regex(
-        """\b(?:\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])|\d{1,2}[-\s/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[,\s/-]*\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}[,\s/-]*\d{2,4}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b""",
+        """\b(?:\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])|\d{1,2}[-\s/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[.,\s/-]*\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}[.,\s/-]*\d{2,4}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -94,8 +104,76 @@ object ReceiptDocumentParser {
     )
 
     /**
+     * Parses OCR pages using spatial bounding boxes so the right-hand "Amount" column
+     * is recognized accurately even when ML Kit drops or misreads the "₹" symbol.
+     */
+    fun parseOcrPages(
+        pages: List<OcrPage>,
+        fallbackPackage: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+        tzId: String = "Asia/Kolkata",
+    ): ReceiptParseResult {
+        val allLines = mutableListOf<String>()
+        for (page in pages) {
+            allLines.addAll(reconstructHorizontalLinesForPage(page))
+        }
+        return parseDocument(allLines, fallbackPackage, nowMs, tzId)
+    }
+
+    fun reconstructHorizontalLinesForPage(page: OcrPage): List<String> {
+        val clean = page.lines
+            .map { it.copy(text = it.text.replace(Regex("""\s+"""), " ").trim()) }
+            .filter { it.text.isNotEmpty() }
+        if (clean.isEmpty()) return emptyList()
+
+        val amountHeader = clean.firstOrNull { line ->
+            line.text.equals("Amount", ignoreCase = true) ||
+                line.text.endsWith(" Amount", ignoreCase = true)
+        }
+        val dateDetailsHeader = clean.firstOrNull { line ->
+            line.text.contains("Transaction details", ignoreCase = true) ||
+                line.text.contains("Date & time", ignoreCase = true)
+        }
+
+        // Only normalize Amount-column cells when a statement table header exists and below the header
+        val hasTableHeader = amountHeader != null || dateDetailsHeader != null
+        val tableBodyMinTop = (amountHeader?.bottom ?: dateDetailsHeader?.bottom ?: 0)
+        val amountColMinLeft = when {
+            amountHeader != null && page.width > 0 && amountHeader.left >= (page.width * 0.65).toInt() ->
+                (amountHeader.left - (amountHeader.right - amountHeader.left)).coerceAtLeast((page.width * 0.68).toInt())
+            hasTableHeader && page.width > 0 ->
+                (page.width * 0.74).toInt()
+            else -> Int.MAX_VALUE
+        }
+
+        val normalized = clean.map { box ->
+            val inAmountCol = hasTableHeader &&
+                box.top >= tableBodyMinTop &&
+                box.left >= amountColMinLeft &&
+                !box.text.equals("Amount", ignoreCase = true)
+            if (!inAmountCol) {
+                box
+            } else {
+                normalizeAmountColumnToken(box.text)?.let { box.copy(text = it) } ?: box
+            }
+        }
+        return reconstructHorizontalLines(normalized)
+    }
+
+    private fun normalizeAmountColumnToken(raw: String): String? {
+        val trimmed = raw.trim()
+        if (DATE_FRAGMENT_RE.containsMatchIn(trimmed) || TIME_12H_RE.containsMatchIn(trimmed)) return null
+        val m = CURRENCY_GLITCH_AMOUNT_RE.find(trimmed) ?: return null
+        val numStr = m.groupValues[1]
+        val value = numStr.replace(",", "").toDoubleOrNull() ?: return null
+        if (!value.isFinite() || value <= 0.0 || value > 10_000_000.0) return null
+        val sign = if (trimmed.startsWith("+")) "+" else if (trimmed.startsWith("-")) "-" else ""
+        return "${sign}₹$numStr"
+    }
+
+    /**
      * Reconstructs reading-order horizontal rows from ML Kit bounding boxes so multi-column
-     * PDF tables align each row's date, details, and amount.
+     * PDF tables align each row's date, details, and amount despite minor baseline shifts.
      */
     fun reconstructHorizontalLines(ocrLines: List<OcrTextLine>): List<String> {
         val clean = ocrLines
@@ -113,8 +191,12 @@ object ReceiptDocumentParser {
             }
             val avgY = lastRow.map { it.centerY }.average()
             val avgH = lastRow.map { it.height }.average().coerceAtLeast(14.0)
-            val threshold = avgH * 0.65
-            if (abs(line.centerY - avgY) <= threshold) {
+            val rowTop = lastRow.minOf { it.top }
+            val rowBottom = lastRow.maxOf { it.bottom }
+            val overlap = minOf(line.bottom, rowBottom) - maxOf(line.top, rowTop)
+            val minH = minOf(line.height, lastRow.minOf { it.height }).coerceAtLeast(1)
+            val threshold = avgH * 0.72
+            if (abs(line.centerY - avgY) <= threshold || overlap >= minH * 0.35) {
                 lastRow.add(line)
             } else {
                 rows.add(mutableListOf(line))
@@ -282,7 +364,7 @@ object ReceiptDocumentParser {
             if (Regex("""^(?:upi\s*)?ref(?:erence)?\s*(?:no\.?|number|id)""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
             if (Regex("""^(?:paid\s+by)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
             if (Regex("""^paid\s+to\s+.*\b\d{4}$""", RegexOption.IGNORE_CASE).containsMatchIn(cell) && txnType == "CREDITED") continue
-            if (Regex("""^[+-]?\s*(?:₹|\bRs\.?|\bINR)?\s*[0-9,]+(?:\.[0-9]{1,2})?$""", RegexOption.IGNORE_CASE).matches(cell)) continue
+            if (CURRENCY_GLITCH_AMOUNT_RE.matches(cell)) continue
 
             Regex("""^Self\s+transfer\s+to\s+(.+)$""", RegexOption.IGNORE_CASE).find(cell)?.let { m ->
                 isSelfTransfer = true
@@ -338,19 +420,58 @@ object ReceiptDocumentParser {
     }
 
     private fun extractBlockAmount(blockLines: List<String>): String? {
-        // Strip dates, times, bank 4-digit endings, and UTR lines so only the payment amount remains
         val cleaned = blockLines.joinToString("\n")
             .replace(Regex("""\b(?:upi\s*)?(?:transaction\s*(?:id|no\.?|number)|txn\s*(?:id|no\.?|number)|ref(?:erence)?\s*(?:no\.?|number|id)|refno|utr)\s*(?:[:#-]|is)?\s*[A-Z0-9]{4,32}\b""", RegexOption.IGNORE_CASE), " ")
             .replace(MASKED_BANK_TAIL_RE, " ")
             .replace(DATE_FRAGMENT_RE, " ")
             .replace(TIME_12H_RE, " ")
 
-        val currencyMatch = Regex("""(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(cleaned)
-        val raw = currencyMatch?.groupValues?.getOrNull(1)
-            ?: SIGNED_OR_CURRENCY_AMOUNT_RE.find(cleaned)?.let { m ->
-                m.groupValues[2].ifEmpty { m.groupValues[3] }.ifEmpty { m.groupValues[4] }
+        // 1. Explicit currency symbol / code
+        Regex("""(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(cleaned)?.let { m ->
+            parseValidAmount(m.groupValues[1])?.let { return it }
+        }
+
+        // 2. Signed or decimal amount
+        SIGNED_OR_CURRENCY_AMOUNT_RE.find(cleaned)?.let { m ->
+            val raw = m.groupValues[2].ifEmpty { m.groupValues[3] }.ifEmpty { m.groupValues[4] }
+            parseValidAmount(raw)?.let { return it }
+        }
+
+        // 3. Fallback when OCR dropped or garbled "₹": rightmost column cell in a multi-cell row
+        for (line in blockLines) {
+            val cells = line.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            if (cells.size >= 2) {
+                val lastCell = cells.last()
+                if (!DATE_FRAGMENT_RE.containsMatchIn(lastCell) &&
+                    !TIME_12H_RE.containsMatchIn(lastCell) &&
+                    !MASKED_BANK_TAIL_RE.containsMatchIn(lastCell) &&
+                    !Regex("""\b(?:ref(?:erence)?|utr|paid\s+(?:to|by)|received\s+from|self\s+transfer)\b""", RegexOption.IGNORE_CASE).containsMatchIn(lastCell)
+                ) {
+                    CURRENCY_GLITCH_AMOUNT_RE.find(lastCell)?.let { m ->
+                        parseValidAmount(m.groupValues[1])?.let { return it }
+                    }
+                }
             }
-            ?: return null
+        }
+
+        // 4. Standalone amount-like line inside the block (comma-formatted e.g. 1,000 or symbol-prefixed ?10 / F399)
+        for (line in blockLines) {
+            val t = line.trim()
+            if (DATE_FRAGMENT_RE.containsMatchIn(t) || TIME_12H_RE.containsMatchIn(t) || MASKED_BANK_TAIL_RE.containsMatchIn(t)) continue
+            if (Regex("""^[0-9]{6,}$""").matches(t)) continue // skip bare UTR numbers
+            if (Regex("""^[?FRTZ€£¥=*~#]\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?$""", RegexOption.IGNORE_CASE).matches(t) ||
+                Regex("""^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$""").matches(t)
+            ) {
+                CURRENCY_GLITCH_AMOUNT_RE.find(t)?.let { m ->
+                    parseValidAmount(m.groupValues[1])?.let { return it }
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun parseValidAmount(raw: String): String? {
         val num = raw.replace(",", "").toDoubleOrNull() ?: return null
         if (!num.isFinite() || num <= 0.0 || num > 10_000_000.0) return null
         return String.format(Locale.US, "%.2f", num)
@@ -369,7 +490,7 @@ object ReceiptDocumentParser {
             if (MASKED_BANK_TAIL_RE.containsMatchIn(cell)) continue
             if (Regex("""^(?:upi\s*)?ref""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
             if (Regex("""^(?:paid\s+by|paid\s+to)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cell)) continue
-            if (Regex("""^[+-]?\s*(?:₹|\bRs\.?|\bINR)?\s*[0-9,]+(?:\.[0-9]{1,2})?$""", RegexOption.IGNORE_CASE).matches(cell)) continue
+            if (CURRENCY_GLITCH_AMOUNT_RE.matches(cell)) continue
             if (ROW_STATUS_TOKEN_RE.matches(cell)) continue
             if (cell.length >= 2 && cell.any { it.isLetter() }) return cleanCellParty(cell)
         }
@@ -450,8 +571,7 @@ object ReceiptDocumentParser {
 
         val sign = chosen.groupValues[1]
         val rawNum = chosen.groupValues[2].ifEmpty { chosen.groupValues[3] }.ifEmpty { chosen.groupValues[4] }
-        val num = rawNum.replace(",", "").toDoubleOrNull() ?: return null
-        if (!num.isFinite() || num <= 0.0 || num > 10_000_000.0) return null
+        val formatted = parseValidAmount(rawNum) ?: return null
 
         val txnType = when {
             sign == "+" -> "CREDITED"
@@ -459,7 +579,7 @@ object ReceiptDocumentParser {
             Regex("""\b(?:cr|credit(?:ed)?|received|deposit(?:ed)?|refund(?:ed)?)\b""", RegexOption.IGNORE_CASE).containsMatchIn(searchLine) -> "CREDITED"
             else -> "DEBITED"
         }
-        return String.format(Locale.US, "%.2f", num) to txnType
+        return formatted to txnType
     }
 
     private fun extractStatementParty(line: String): String {
@@ -469,7 +589,7 @@ object ReceiptDocumentParser {
                 if (MASKED_BANK_TAIL_RE.containsMatchIn(cell)) continue
                 if (DATE_FRAGMENT_RE.matches(cell)) continue
                 if (ROW_STATUS_TOKEN_RE.matches(cell)) continue
-                if (Regex("""^[+-]?\s*(?:₹|\bRs\.?|\bINR)?\s*[0-9,]+(?:\.[0-9]{1,2})?$""", RegexOption.IGNORE_CASE).matches(cell)) continue
+                if (CURRENCY_GLITCH_AMOUNT_RE.matches(cell)) continue
                 val cleaned = TransactionParser.redactSensitiveText(cell).take(80).trim()
                 if (cleaned.length >= 2 && cleaned.any { it.isLetter() }) return cleaned
             }

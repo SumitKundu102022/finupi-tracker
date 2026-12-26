@@ -476,16 +476,20 @@ class ShareReceiptActivity : AppCompatActivity() {
         uiScope.launch {
             try {
                 val lines = mutableListOf<String>()
+                val ocrPages = mutableListOf<OcrPage>()
                 if (sharedText.isNotEmpty()) {
                     lines.addAll(sharedText.lines().map { it.trim() }.filter { it.isNotEmpty() })
                 }
                 if (streamUri != null) {
-                    val ocrLines = if (isPdfUri(streamUri)) {
-                        recognizePdfLines(streamUri)
+                    val pages = if (isPdfUri(streamUri)) {
+                        recognizePdfPages(streamUri)
                     } else {
-                        recognizeImageLines(streamUri)
+                        listOf(recognizeImagePage(streamUri))
                     }
-                    lines.addAll(ocrLines)
+                    ocrPages.addAll(pages)
+                    for (p in pages) {
+                        lines.addAll(ReceiptDocumentParser.reconstructHorizontalLinesForPage(p))
+                    }
                 }
 
                 submitBtn.isEnabled = true
@@ -506,7 +510,11 @@ class ShareReceiptActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val result = ReceiptDocumentParser.parseDocument(lines)
+                val result = if (ocrPages.isNotEmpty() && sharedText.isEmpty()) {
+                    ReceiptDocumentParser.parseOcrPages(ocrPages)
+                } else {
+                    ReceiptDocumentParser.parseDocument(lines)
+                }
                 detectedPackage = result.detectedPackage
                 sourceBadge.text = Config.appLabel(detectedPackage)
 
@@ -670,35 +678,35 @@ class ShareReceiptActivity : AppCompatActivity() {
             uri.toString().lowercase(Locale.ROOT).endsWith(".pdf")
     }
 
-    private suspend fun recognizeImageLines(uri: Uri): List<String> = withContext(Dispatchers.IO) {
+    private suspend fun recognizeImagePage(uri: Uri): OcrPage = withContext(Dispatchers.IO) {
         val image = InputImage.fromFilePath(applicationContext, uri)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val result = awaitTextTask(recognizer, image)
-            extractAlignedLines(result)
+            OcrPage(extractOcrLines(result), image.width.coerceAtLeast(1))
         } finally {
             runCatching { recognizer.close() }
         }
     }
 
-    private suspend fun recognizePdfLines(uri: Uri): List<String> = withContext(Dispatchers.IO) {
+    private suspend fun recognizePdfPages(uri: Uri): List<OcrPage> = withContext(Dispatchers.IO) {
         val pfd = contentResolver.openFileDescriptor(uri, "r") ?: return@withContext emptyList()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val allLines = mutableListOf<String>()
+        val pages = mutableListOf<OcrPage>()
         pfd.use { fd ->
             PdfRenderer(fd).use { renderer ->
                 val maxPages = minOf(renderer.pageCount, MAX_PDF_PAGES)
                 for (i in 0 until maxPages) {
                     val page = renderer.openPage(i)
-                    val targetW = 1440
+                    val targetW = 2160
                     val scale = targetW.toFloat() / page.width.coerceAtLeast(1)
-                    val targetH = (page.height * scale).toInt().coerceIn(200, 2600)
+                    val targetH = (page.height * scale).toInt().coerceIn(200, 3400)
                     val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                     try {
                         Canvas(bitmap).drawColor(Color.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         val result = awaitTextTask(recognizer, InputImage.fromBitmap(bitmap, 0))
-                        allLines.addAll(extractAlignedLines(result))
+                        pages.add(OcrPage(extractOcrLines(result), targetW))
                     } finally {
                         bitmap.recycle()
                         page.close()
@@ -707,7 +715,7 @@ class ShareReceiptActivity : AppCompatActivity() {
             }
         }
         runCatching { recognizer.close() }
-        allLines
+        pages
     }
 
     private suspend fun awaitTextTask(
@@ -719,21 +727,23 @@ class ShareReceiptActivity : AppCompatActivity() {
             .addOnFailureListener { err -> if (cont.isActive) cont.resumeWithException(err) }
     }
 
-    private fun extractAlignedLines(result: Text): List<String> {
+    private fun extractOcrLines(result: Text): List<OcrTextLine> {
         val ocrLines = mutableListOf<OcrTextLine>()
         for (block in result.textBlocks) {
             for (line in block.lines) {
                 val box = line.boundingBox
                 val t = line.text.trim()
-                if (t.isNotEmpty() && box != null) {
-                    ocrLines.add(OcrTextLine(t, box.left, box.top, box.right, box.bottom))
+                if (t.isNotEmpty()) {
+                    if (box != null) {
+                        ocrLines.add(OcrTextLine(t, box.left, box.top, box.right, box.bottom))
+                    } else {
+                        val y = ocrLines.size * 30
+                        ocrLines.add(OcrTextLine(t, 0, y, 500, y + 20))
+                    }
                 }
             }
         }
-        if (ocrLines.isEmpty()) {
-            return result.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        }
-        return ReceiptDocumentParser.reconstructHorizontalLines(ocrLines)
+        return ocrLines
     }
 
     private fun onPrimarySubmit() {

@@ -189,4 +189,68 @@ class ReceiptDocumentParserTest {
         assertEquals("ANIKET SURESH SAVKAR", credits[1].party)
         assertEquals("575005755966", credits[1].refNo)
     }
+
+    @Test
+    fun parsesGPayOcrPagesWhenRupeeSymbolIsDroppedOrGarbledAndBaselinesSkew() {
+        val page1 = OcrPage(
+            width = 1000,
+            lines = listOf(
+                // Top summary above header must be ignored even if currency looks bare
+                OcrTextLine("Transaction statement period", 40, 120, 320, 145),
+                OcrTextLine("Sent", 560, 120, 620, 145),
+                OcrTextLine("Received", 810, 120, 910, 145),
+                OcrTextLine("01 November 2026 - 30 November 2026", 40, 155, 360, 180),
+                OcrTextLine("2,461", 560, 155, 620, 180),
+                OcrTextLine("5,100", 830, 155, 900, 180),
+
+                // Table header
+                OcrTextLine("Date & time", 40, 220, 140, 244),
+                OcrTextLine("Transaction details", 240, 220, 440, 244),
+                OcrTextLine("Amount", 880, 220, 960, 244),
+
+                // Row 1: slight vertical baseline skew + dropped rupee symbol
+                OcrTextLine("01 Nov, 2026", 40, 286, 150, 306),
+                OcrTextLine("Self transfer to State Bank of India 8350", 240, 276, 620, 302),
+                OcrTextLine("1,000", 895, 280, 960, 302),
+                OcrTextLine("10:51 AM", 40, 320, 120, 338),
+                OcrTextLine("UPI reference number: 667151382752", 240, 316, 560, 338),
+                OcrTextLine("Paid by HDFC Bank 9008", 240, 352, 460, 374),
+
+                // Row 2: garbled '?' for rupee symbol
+                OcrTextLine("04 Nov, 2026", 40, 410, 150, 430),
+                OcrTextLine("Paid to PUNE MAHANAGAR PARIVAHAN MAHAMANDAL LTD", 240, 404, 730, 428),
+                OcrTextLine("?10", 915, 406, 960, 428),
+                OcrTextLine("04:37 PM", 40, 442, 120, 460),
+                OcrTextLine("UPI reference number: 630815713388", 240, 440, 560, 462),
+                OcrTextLine("Paid by State Bank of India 8350", 240, 476, 520, 498),
+
+                // Row 3: garbled 'F' for rupee symbol + multi-row decimal/integer mix
+                OcrTextLine("06 Nov, 2026", 40, 534, 150, 554),
+                OcrTextLine("Paid to OpenAI LLC", 240, 528, 420, 552),
+                OcrTextLine("F399", 905, 530, 960, 552),
+                OcrTextLine("03:23 AM", 40, 566, 120, 584),
+                OcrTextLine("UPI reference number: 645245457092", 240, 564, 560, 586),
+                OcrTextLine("Paid by State Bank of India 8350", 240, 600, 520, 622),
+            ),
+        )
+
+        val parsed = ReceiptDocumentParser.parseOcrPages(listOf(page1), nowMs = nowMs)
+
+        assertTrue(parsed.isStatement)
+        assertEquals("com.google.android.apps.nbu.paisa.user", parsed.detectedPackage)
+        assertEquals(3, parsed.items.size)
+
+        assertEquals(true, parsed.items[0].isSelfTransfer)
+        assertEquals("1000.00", parsed.items[0].amount)
+        assertEquals("667151382752", parsed.items[0].refNo)
+
+        assertEquals(false, parsed.items[1].isSelfTransfer)
+        assertEquals("PUNE MAHANAGAR PARIVAHAN MAHAMANDAL LTD", parsed.items[1].party)
+        assertEquals("10.00", parsed.items[1].amount)
+        assertEquals("630815713388", parsed.items[1].refNo)
+
+        assertEquals("OpenAI LLC", parsed.items[2].party)
+        assertEquals("399.00", parsed.items[2].amount)
+        assertEquals("645245457092", parsed.items[2].refNo)
+    }
 }
